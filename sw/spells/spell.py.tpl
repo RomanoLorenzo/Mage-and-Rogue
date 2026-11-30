@@ -63,9 +63,6 @@ PEA_ROW_${r} = ${r}
 %for c in range(n_pea_cols):
 PEA_COL_${c} = ${c}
 %endfor
-%if streaming_cgra == 1:
-NO_OUTPUT = ${n_pea_rows}
-%endif
 
 #------------------------------#
 #           PEA ISA            #
@@ -140,24 +137,6 @@ MULH      = "01101"
 #     MEM_IN_0..N — data loaded from internal SRAM bank N by an AGE
 #     UP/LEFT/RIGHT/DOWN — neighbouring PE
 #     SELF        — own output feedback
-%if  streaming_cgra == 1:
-CONSTANT   = "0000"
-  %for i in range(n_pe_in_stream):
-STREAM_IN${i} = "${'{:04b}'.format(i+1)}"
-  %endfor
-UP         = "${'{:04b}'.format(n_pe_in_stream+1)}"
-LEFT       = "${'{:04b}'.format(n_pe_in_stream+2)}"
-RIGHT      = "${'{:04b}'.format(n_pe_in_stream+3)}"
-DOWN       = "${'{:04b}'.format(n_pe_in_stream+4)}"
-SELF       = "${'{:04b}'.format(n_pe_in_stream+5)}"
-RF         = "${'{:04b}'.format(n_pe_in_stream+6)}"
-  %if activation_computation == 1:
-# DELAY_OP is only a valid input-mux choice under the activation ISA (the
-# opcode table that defines it), even though the delayOpSel config-word
-# field itself exists whenever has_delay_pe == 1 (see below).
-DELAY_OP   = "${'{:04b}'.format(n_pe_in_stream+7)}"
-  %endif
-%elif dae_cgra == 1:
 CONSTANT   = "0000"
   %for i in range(n_pe_in_mem):
 MEM_IN_${i} = "${'{:04b}'.format(i+1)}"
@@ -170,7 +149,6 @@ SELF       = "${'{:04b}'.format(n_pe_in_mem+5)}"
 # DELAY_OP is always a valid input-mux choice in DAE mode (not gated on
 # gemm_computation vs activation_computation in pea_pkg.sv.tpl).
 DELAY_OP   = "${'{:04b}'.format(n_pe_in_mem+6)}"
-%endif
 
 %if has_delay_pe == 1:
 #------------------------------#
@@ -200,7 +178,6 @@ D_DOWN_OP_A      = "1011"
 D_DOWN_OP_B      = "1111"
 %endif
 
-%if dae_cgra == 1:
 #------------------------------#
 #             HWLP             #
 #------------------------------#
@@ -238,7 +215,6 @@ def defineGeneralConfiguration(mage):
     # prototype insertGeneralConfiguration(ii, vecMode)
     mage.insertGeneralConfiguration(0, VEC_MODE_32_BIN)
 %endif
-%endif
 
 #------------------------------#
 #      PEA Configuration       #
@@ -247,7 +223,6 @@ def definePeaConfigurations(mage):
 # Which args are present, in order: input0, input1, operation, [vecMode if
 # format_part], [enRF if streaming_cgra], [delayOpSel if has_delay_pe].
 %if kernel_len != 1:
-%if dae_cgra == 1:
     %if format_full == 1:
         %if has_delay_pe == 1:
     #prototype: insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, delayOpSel)
@@ -282,45 +257,7 @@ def definePeaConfigurations(mage):
                 %endfor
             %endfor
     %endif
-%endif
-%if streaming_cgra == 1:
-    %if format_full == 1:
-        %if has_delay_pe == 1:
-    #prototype: insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, enRF, delayOpSel)
-        %else:
-    #prototype: insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, enRF)
-        %endif
-            %for r in range(n_pea_rows):
-                %for c in range(n_pea_cols):
-    # Configurations for PE ${r}${c}
-        %if has_delay_pe == 1:
-    mage.insertPeConfiguration(PE_${r}_${c}, "all", 0, 0, CONSTANT, CONSTANT, NOP, 0, D_UP_OP_NONE)
-        %else:
-    mage.insertPeConfiguration(PE_${r}_${c}, "all", 0, 0, CONSTANT, CONSTANT, NOP, 0)
-        %endif
-                %endfor
-            %endfor
-    %endif
-    %if format_part == 1:
-        %if has_delay_pe == 1:
-    #prototype: insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, vecMode, enRF, delayOpSel)
-        %else:
-    #prototype: insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, vecMode, enRF)
-        %endif
-            %for r in range(n_pea_rows):
-                %for c in range(n_pea_cols):
-    # Configurations for PE ${r}${c}
-        %if has_delay_pe == 1:
-    mage.insertPeConfiguration(PE_${r}_${c}, "all", 0, 0, CONSTANT, CONSTANT, NOP, VEC_MODE_32, 0, D_UP_OP_NONE)
-        %else:
-    mage.insertPeConfiguration(PE_${r}_${c}, "all", 0, 0, CONSTANT, CONSTANT, NOP, VEC_MODE_32, 0)
-        %endif
-                %endfor
-            %endfor
-    %endif
-%endif
 %else:
-%if dae_cgra == 1:
     %if format_full == 1:
         %if has_delay_pe == 1:
     #prototype: insertPeConfiguration(self, peId, input0, input1, operation, delayOpSel)
@@ -356,72 +293,7 @@ def definePeaConfigurations(mage):
             %endfor
     %endif
 %endif
-%if streaming_cgra == 1:
-    %if format_full == 1:
-        %if has_delay_pe == 1:
-    #prototype: insertPeConfiguration(self, peId, input0, input1, operation, enRF, delayOpSel)
-        %else:
-    #prototype: insertPeConfiguration(self, peId, input0, input1, operation, enRF)
-        %endif
-            %for r in range(n_pea_rows):
-                %for c in range(n_pea_cols):
-    # Configurations for PE ${r}${c}
-        %if has_delay_pe == 1:
-    mage.insertPeConfiguration(PE_${r}_${c}, CONSTANT, CONSTANT, NOP, 0, D_UP_OP_NONE)
-        %else:
-    mage.insertPeConfiguration(PE_${r}_${c}, CONSTANT, CONSTANT, NOP, 0)
-        %endif
-                %endfor
-            %endfor
-    %endif
-    %if format_part == 1:
-        %if has_delay_pe == 1:
-    #prototype: insertPeConfiguration(self, peId, input0, input1, operation, vecMode, enRF, delayOpSel)
-        %else:
-    #prototype: insertPeConfiguration(self, peId, input0, input1, operation, vecMode, enRF)
-        %endif
-            %for r in range(n_pea_rows):
-                %for c in range(n_pea_cols):
-    # Configurations for PE ${r}${c}
-        %if has_delay_pe == 1:
-    mage.insertPeConfiguration(PE_${r}_${c}, CONSTANT, CONSTANT, NOP, VEC_MODE_32, 0, D_UP_OP_NONE)
-        %else:
-    mage.insertPeConfiguration(PE_${r}_${c}, CONSTANT, CONSTANT, NOP, VEC_MODE_32, 0)
-        %endif
-                %endfor
-            %endfor
-    %endif
-%endif
-%endif
 
-%if streaming_cgra == 1:
-#------------------------------#
-#     PEA Output Selection     #
-#------------------------------#
-# In streaming mode each PEA column has one output port.  This selector
-# chooses which row's result is forwarded to the DMA output stream.
-# NO_OUTPUT (= n_pea_rows) disables the output for that column.
-def defineSelOutPeaRowConfigurations(mage):
-    #prototype : insertSelOutPeaRowConfiguration(self, peaOutputId, peaSelectedRow)
-    %for c in range(n_pea_cols):
-	# Decide from which row take the output for PEA Col ${c}
-    mage.insertSelOutPeaRowConfiguration("${c}", NO_OUTPUT)
-    %endfor
-
-#------------------------------#
-#   PEs Accumulation Values    #
-#------------------------------#
-# For PEs using the ACC operation: initial value loaded into the accumulator
-# at the start of each DMA transfer.  0 for standard sum-accumulation.
-def definePeaAccValues(mage):
-    #prototype : insertPeAccValue(self, peRow, peCol, accValue)
-    %for r in range(n_pea_rows):
-        %for c in range(n_pea_cols):
-	# Accumulation Value for PE ${r}${c}
-    mage.insertPeAccValue(PEA_ROW_${r}, PEA_COL_${c}, 0)
-        %endfor
-    %endfor
-%endif
 
 #------------------------------#
 #        PEs Constants         #
@@ -435,7 +307,6 @@ def definePeaConstants(mage):
         %endfor
     %endfor
 
-%if dae_cgra == 1:
 #------------------------------#
 #  Load Streams Configuration  #
 #------------------------------#
@@ -537,9 +408,7 @@ def defineAguConfigurations(mage):
         %endfor
     %endfor
 %endif
-%endif
 
-%if dae_cgra == 1:
 def defineIvConstraints(mage):
 #------------------------------#
 #        IV Constraints        #
@@ -555,12 +424,10 @@ def defineIvConstraints(mage):
     mage.insertAgeIvConstraint(AGE_GROUP_${i}, AGE_ID_${j}, 0)
         %endfor
     %endfor
-%endif
 
 def main():
 
     mage = MageSpellBuilder()
-%if dae_cgra == 1:
     defineHwlpConfiguration(mage)
 %if kernel_len != 1:
     definePkeConfiguration(mage)
@@ -571,11 +438,6 @@ def main():
     defineSelOutPeaColConfigurations(mage)
     defineAguConfigurations(mage)
     defineIvConstraints(mage)
-%endif
-%if streaming_cgra == 1:
-    defineSelOutPeaRowConfigurations(mage)
-    definePeaAccValues(mage)
-%endif
     definePeaConstants(mage)
     definePeaConfigurations(mage)
 

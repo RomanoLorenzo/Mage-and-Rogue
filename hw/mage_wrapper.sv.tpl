@@ -8,33 +8,19 @@
 // Description: Top entity for Mage ecnompassing the SpM, memory decoder and the CGRA
 
 module mage_wrapper
-%if dae_cgra == 1:
   import agu_pkg::*;
   import xbar_pkg::*;
-%endif
-%if streaming_cgra == 1:
-  import fifo_pkg::*;
-  import stream_intf_pkg::*;
-%endif
   import pea_pkg::*;
   import reg_pkg::*;
   import obi_pkg::*;
 (
     input  logic      clk_i,
     input  logic      rst_n_i,
-%if streaming_cgra == 1:
-    // HW FIFO interface
-    input fifo_req_t [N_DMA_CH-1:0] fifo_req_i,
-    output fifo_resp_t [N_DMA_CH-1:0] fifo_resp_o,
-    output logic [N_DMA_CH-1:0] mage_done_o,
-%endif
-%if dae_cgra == 1:
     // AHB Slave
     input  obi_req_t  slave_req_i,
     output obi_resp_t slave_resp_o,
     //Interrupts
     output logic      mage_intr_o,
-%endif
     // APB interface
     input  reg_req_t  reg_req_i,
     output reg_rsp_t  reg_rsp_o
@@ -79,12 +65,6 @@ module mage_wrapper
   mage_top mage_top_inst (
       .clk_i(clk_i),
       .rst_n_i(rst_n_i),
-%if streaming_cgra == 1:
-      .fifo_req_i(fifo_req_i),
-      .fifo_resp_o(fifo_resp_o),
-      .mage_done_o(mage_done_o),
-%endif
-%if dae_cgra == 1:
       .state_o(state),
       .reg_block_size_o(reg_block_size),
       .reg_stream_xor_mode_o(reg_stream_xor_mode),
@@ -94,7 +74,6 @@ module mage_wrapper
       .dmem_wdata_o(agu_dmem_wdata),
       .dmem_rdata_i(agu_dmem_rdata),
       .mage_intr_o(mage_intr_o),
-%endif
       .reg_req_i(reg_req_i),
       .reg_rsp_o(reg_rsp_o)
   );

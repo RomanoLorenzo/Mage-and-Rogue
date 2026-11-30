@@ -71,7 +71,6 @@ void mage_set_pe_constant(uint32_t pe_constant, uint8_t pe_row, uint8_t pe_col){
   write_mage_register(pe_constant, (uintptr_t)mage_pea_constants, 0xFFFFFFFF, 0);
 }
 
-%if dae_cgra == 1:
 ////////////////////////////////////////////////////////////////
 //                                                            //
 //                          DAE Mage                          //
@@ -261,32 +260,6 @@ void mage_set_age_strides(uint32_t stream_id, uint32_t age_id, uint32_t strides)
   *start_addr_strides = strides;
 }
 
-/**
- * @brief Sets the per-IV addressing mode for all Address Generation Engines (AGEs).
- *
- * @param modes mode bitmask per AGE: bits [3:0] select the mode for strides S0..S3.
- */
-void mage_set_all_age_stride_modes(uint32_t modes[MAGE_N_AGES]){
-  volatile uint32_t* start_addr_stride_mode = (volatile uint32_t*)(MAGE_STRIDE_MODE_START_ADDR);
-  for(int i = 0; i < MAGE_N_AGES; i++){
-      *start_addr_stride_mode = modes[i];
-      start_addr_stride_mode += 1;
-  }
-}
-
-/**
- * @brief Sets the per-IV addressing mode for an Address Generation Engine (AGE).
- *
- * @param stream_id The stream ID.
- * @param age_id The age ID.
- * @param modes mode bitmask: bits [3:0] select the mode for strides S0..S3.
- */
-void mage_set_age_stride_mode(uint32_t stream_id, uint32_t age_id, uint32_t modes){
-  volatile uint32_t* start_addr_stride_mode = (volatile uint32_t*)(MAGE_STRIDE_MODE_START_ADDR);
-  start_addr_stride_mode += stream_id * MAGE_N_AGE_PER_STREAM + age_id;
-  *start_addr_stride_mode = modes;
-}
-
 %if kernel_len != 1:
 /**
  * @brief Sets the Prolog-Kernel-Epilog (PKE) value.
@@ -409,48 +382,3 @@ void mage_set_store_stream_reg(uint32_t store_stream, uint32_t reg){
   mage_store_stream_idx += reg;
   *mage_store_stream_idx = store_stream;
 }
-
-%endif
-
-%if streaming_cgra == 1:
-////////////////////////////////////////////////////////////////
-//                                                            //
-//                       Streaming Mage                       //
-//                                                            //
-////////////////////////////////////////////////////////////////
-/**
- * @brief Sets the selector for the outputs of a column of PEA.
- * 
- * @param sel_out The selectors for PEA columns.
- * @param pea_col PEA column.
- */
-void mage_set_sel_out_pea_cols(uint8_t sel_out, uint8_t pea_col){
-  volatile uint32_t *mage_sel_out_pea = (volatile uint32_t *)(MAGE_COL_RES_SEL_START_ADDR);
-  write_mage_register(sel_out, (uintptr_t)mage_sel_out_pea, 0xFF, pea_col << 3);
-}
-
-/**
- * @brief Sets the accumulation values for a PE.
- * 
- * @param pe_acc_values The accumulation value.
- * @param pe_row PE row.
- * @param pe_col PE col.
- */
-void mage_set_pe_acc_values(uint8_t acc_value, uint8_t pe_row, uint8_t pe_col){
-  volatile uint32_t *mage_acc_values_addr = (volatile uint32_t *)(MAGE_ACC_VALUES_START_ADDR);
-  mage_acc_values_addr += pe_row;
-  write_mage_register(acc_value, (uintptr_t)mage_acc_values_addr, 0xFF, pe_col << 3);
-}
-%if out_stream_xbar == 1:
-/**
- * @brief Sets the selector for the outputs of PEA.
- * 
- * @param sel_out The selectors for PEA output.
- */
-void mage_set_sel_out_xbar(uint8_t sel_out){
-  volatile uint32_t *mage_sel_out_xbar = (volatile uint32_t *)(MAGE_OUT_XBAR_START_ADDR);
-  *mage_sel_out_xbar = sel_out;
-}
-%endif
-
-%endif

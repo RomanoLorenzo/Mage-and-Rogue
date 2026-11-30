@@ -10,7 +10,6 @@ filesets:
     - hw/mage/packages/agu_pkg.sv
     - hw/mage/packages/pea_pkg.sv
     - hw/mage/packages/xbar_pkg.sv  
-    - hw/mage/packages/stream_intf_pkg.sv
     file_type: systemVerilogSource
 
   files_execute:

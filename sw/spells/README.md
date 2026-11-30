@@ -429,30 +429,6 @@ The function only writes the fields the spell sets to non-zero values. Run it on
 a freshly reset Mage, or clear the configuration registers first when chaining
 kernels.
 
-## Streaming (Rogue) spells
-
-Generate against a configuration in `config/streaming/`; the scaffold lands in
-`sw/spells/streaming/<kernel>/`. The DAE-only sections (hardware loops, AGEs,
-crossbars, IV constraints) are absent. The differences:
-
-- **Inputs**: `STREAM_IN<i>` instead of `MEM_IN_<i>`, plus `RF` (the PE's local
-  register file). `DELAY_OP` only exists with the activation ISA.
-- **`insertPeConfiguration`** takes an extra `enRF` argument (5 bits, register
-  file enables: an int or a binary string) before `delayOpSel`. In `part`
-  configurations `vecMode` comes before `enRF`.
-- **ISA**: the activation configurations use a larger opcode table (`DIV`,
-  `REM`, `MAXS`, `SHACC`, `CMULADD`, `CLIP`, ...). Use the constants the
-  scaffold defines for your configuration.
-- **Outputs**: `insertSelOutPeaRowConfiguration("<col>", row)` selects which row
-  of each column is streamed out; `NO_OUTPUT` (= `n_pea_rows`) disables it.
-- **Accumulators**: `insertPeAccValue(row, col, value)` sets the reset value of
-  a PE's accumulator.
-
-The generated streaming `spell.c` compiles against the streaming headers for
-every configuration in `config/streaming/`, but its register encodings have not
-been checked as thoroughly as the DAE ones.
-`sw/spells/streaming/example/spell.py` targets `cfg_s4x4_4x4_part`.
-
 ## Errors and troubleshooting
 
 The builder refuses to write a value that doesn't fit its register field, since

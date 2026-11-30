@@ -10,7 +10,6 @@
 {
 
     dae_cgra : 1,
-    streaming_cgra : 0,
 
     format_full : 0,
     format_part: 1,

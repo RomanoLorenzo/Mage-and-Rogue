@@ -6,7 +6,7 @@
 
 # Simplified version of occamygen.py https://github.com/pulp-platform/snitch/blob/master/util/occamygen.py
 #
-# spell-gen.py — Mage/Rogue CGRA spell scaffold generator
+# spell-gen.py — Mage CGRA spell scaffold generator
 #
 # Reads an HJSON hardware configuration file and renders one or more Mako
 # templates into the target directory. The typical usage is to generate two
@@ -133,7 +133,7 @@ def main():
         metavar="FILE",
         type=argparse.FileType("r"),
         required=True,
-        help="HJSON hardware configuration file (config/dae/ or config/streaming/).",
+        help="HJSON hardware configuration file (config/dae/).",
     )
 
     args = parser.parse_args()
@@ -161,26 +161,20 @@ def main():
         raise SystemExit(
             f"{args.mage_cfg.name}: missing top-level 'has_delay_pe' field.")
 
-    # dae_params/streaming_params are only meaningful for their own mode: a DAE
-    # config need not carry streaming_params, and vice versa. Read both via
-    # .get() with defaults, matching util/mage-gen.py's own handling.
     dae_params = cfg.get('dae_params', {})
-    streaming_params = cfg.get('streaming_params', {})
 
     # Build the keyword-argument dict that is forwarded verbatim to the Mako
     # templates. Every template variable must appear here.
     #
     # Top-level mode flags:
-    #   dae_cgra          — 1 for Mage (Decoupled Access-Execute), 0 for Rogue
-    #   streaming_cgra    — 1 for Rogue (streaming DMA), 0 for Mage
+    #   dae_cgra          — 1 for Mage (Decoupled Access-Execute)
     #   format_full       — 1: PE config word has no per-PE vecMode bits (global)
     #   format_part       — 1: PE config word carries a 2-bit per-PE vecMode field
     #   gemm_computation  — 1: PEA ISA variant tuned for GEMM (MUL-ACC heavy)
     #   activation_computation — 1: PEA ISA with activation functions + delay ops
     kwargs = {
         # ---- Mode flags ----
-        "dae_cgra"                         : cfg['dae_cgra'],
-        "streaming_cgra"                   : cfg['streaming_cgra'],
+        "dae_cgra"                         : cfg.get('dae_cgra', 1),
 
         "format_full"                      : cfg['format_full'],
         "format_part"                      : cfg['format_part'],
@@ -214,47 +208,6 @@ def main():
         "n_age_per_stream_ds"              : dae_params.get('n_age_per_stream_ds', []),
         "num_words"                        : dae_params.get('num_words', 1024),
         "acc_pes"                          : dae_params.get('acc_pes', []),
-
-        # ---- Streaming-specific parameters (Rogue) ----
-        # n_pe_in_stream: number of DMA stream inputs routed into each PEA column
-        "n_pe_in_stream"                   : streaming_params.get('n_pe_in_stream', 0),
-        "pea_in_stream_placement"          : streaming_params.get('pea_in_stream_placement', []),
-        # r_fifo_synch_placement_type selects which of the _g2/_g3/_g4 tables
-        # below is active, based on how many-way the output-side FIFO
-        # synchronization groups are for this hardware instance.
-        "r_fifo_synch_placement_type"      : streaming_params.get('r_fifo_synch_placement_type', "g2"),
-        "r_fifo_synch_placement_g2"        : streaming_params.get('r_fifo_synch_placement_g2', []),
-        "r_fifo_synch_placement_g3"        : streaming_params.get('r_fifo_synch_placement_g3', []),
-        "r_fifo_synch_placement_g4"        : streaming_params.get('r_fifo_synch_placement_g4', []),
-        "n_dma_ch"                         : streaming_params.get('n_dma_ch', 0),
-        "n_in_stream"                      : streaming_params.get('n_in_stream', 0),
-        "n_dma_ch_per_in_stream"           : streaming_params.get('n_dma_ch_per_in_stream', 0),
-        "n_pea_din_per_in_stream"          : streaming_params.get('n_pea_din_per_in_stream', 0),
-        "n_out_stream"                     : streaming_params.get('n_out_stream', 0),
-        "n_pea_dout_per_out_stream"        : streaming_params.get('n_pea_dout_per_out_stream', 0),
-        "n_dma_ch_per_out_stream"          : streaming_params.get('n_dma_ch_per_out_stream', 0),
-        # in_stream_xbar / out_stream_xbar: 1 if a crossbar switch is present
-        "in_stream_xbar"                   : streaming_params.get('in_stream_xbar', 0),
-        "out_stream_xbar"                  : streaming_params.get('out_stream_xbar', 0),
-        # div_pes: list of PE flat indices that contain a divider functional unit
-        "div_pes"                          : streaming_params.get('div_pes', []),
-        # is_div_pipe: 1 if the divider is pipelined (affects II)
-        "is_div_pipe"                      : streaming_params.get('is_div_pipe', 0),
-        "in_stream_dma_ch_placement"       : streaming_params.get('in_stream_dma_ch_placement', []),
-        "out_stream_pea_dout_placement"    : streaming_params.get('out_stream_pea_dout_placement', []),
-        # part_add_pes / part_mul_pes: flat PE indices whose partitioned-format
-        # functional unit only supports ADD or only MUL, respectively (as
-        # opposed to the full op set). Absent from DAE configs since this is
-        # a streaming-PE-variant concept.
-        "part_add_pes"                     : streaming_params.get('part_add_pes', []),
-        "part_mul_pes"                     : streaming_params.get('part_mul_pes', []),
-        # pe_variants / fu_variants: names of the streaming PE/FU RTL modules
-        # instantiated for this hardware build (selects op set, burst level,
-        # activation-coefficient quantization, etc.) — informational for the
-        # spell generator, since the spell-visible config bits are already
-        # captured by div_pes/part_add_pes/part_mul_pes/has_delay_pe above.
-        "pe_variants"                      : streaming_params.get('pe_variants', []),
-        "fu_variants"                      : streaming_params.get('fu_variants', []),
     }
 
     # Render the requested template. The --pkg-sv path is reserved for future

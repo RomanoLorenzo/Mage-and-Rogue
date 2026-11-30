@@ -68,43 +68,6 @@ mage-gen:
 	$(PYTHON) $(REGTOOL_SCRIPT) -D $(REGTOOL_SRC_FILE) > $(REGTOOL_SW_DEST_DIR)/mage_regs.h
 	util/format-verible;
 
-rogue-gen:
-	rm -f \
-		hw/mage/stream/streaming_interface.sv \
-		hw/mage/packages/stream_intf_pkg.sv \
-		hw/mage/execute/pea.sv \
-		hw/mage/packages/pea_pkg.sv \
-		hw/mage/execute/pe/streaming/pe_s_*.sv \
-		hw/mage/execute/pe/streaming/fu/fu_s_*.sv \
-		hw/mage/configuration/peripheral_regs.sv \
-		hw/mage_top.sv \
-		hw/mage_wrapper.sv \
-		hw/mage/configuration/mage_regs.hjson \
-		mage-stream.core \
-		sw/mage.h \
-		sw/mage_params.h \
-		sw/mage.c \
-		sw/mage_cva6.h
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/stream --tpl-sv hw/mage/stream/streaming_interface.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/packages --tpl-sv hw/mage/packages/stream_intf_pkg.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/execute --tpl-sv hw/mage/execute/pea.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/packages --tpl-sv hw/mage/packages/pea_pkg.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/execute/pe/streaming --pe-sv hw/mage/execute/pe/streaming/pe_s.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/execute/pe/streaming/fu --fu-sv hw/mage/execute/pe/streaming/fu/fu_s.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/configuration --tpl-sv hw/mage/configuration/peripheral_regs.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw --tpl-sv hw/mage_top.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw --tpl-sv hw/mage_wrapper.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/configuration --tpl-sv hw/mage/configuration/mage_regs.hjson.tpl
-	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir sw/ --tpl-sv sw/mage.h.tpl
-	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir sw/ --tpl-sv sw/mage_params.h.tpl
-	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir sw/ --tpl-sv sw/mage.c.tpl
-	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir sw/ --tpl-sv sw/mage_cva6.h.tpl
-	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir . --tpl-sv mage-stream.core.tpl
-	util/format-verible;
-	$(PYTHON) $(REGTOOL_SCRIPT) -r -t $(REGTOOL_DEST_DIR) $(REGTOOL_SRC_FILE)
-	$(PYTHON) $(REGTOOL_SCRIPT) -D $(REGTOOL_SRC_FILE) > $(REGTOOL_SW_DEST_DIR)/mage_regs.h
-
-
 mage-gen-sw:
 	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir sw/ --tpl-sv sw/mage.h.tpl 
 	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir sw/ --tpl-sv sw/mage_params.h.tpl 
@@ -114,26 +77,17 @@ mage-gen-sw:
 	$(PYTHON) $(REGTOOL_SCRIPT) -r -t $(REGTOOL_DEST_DIR) $(REGTOOL_SRC_FILE)
 	$(PYTHON) $(REGTOOL_SCRIPT) -D $(REGTOOL_SRC_FILE) > $(REGTOOL_SW_DEST_DIR)/mage_regs.h
 
-rogue-gen-sw:
-	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir sw/ --tpl-sv sw/mage.h.tpl 
-	$(PYTHON) util/mage-gen.py  --mage_cfg $(MAGE_CFG_HJSON) --outdir sw/ --tpl-sv sw/mage_params.h.tpl 
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/configuration --tpl-sv hw/mage/configuration/mage_regs.hjson.tpl 
-	$(PYTHON) $(REGTOOL_SCRIPT) -r -t $(REGTOOL_DEST_DIR) $(REGTOOL_SRC_FILE)
-	$(PYTHON) $(REGTOOL_SCRIPT) -D $(REGTOOL_SRC_FILE) > $(REGTOOL_SW_DEST_DIR)/mage_regs.h
-
 verible:
 	util/format-verible;
 
 ### Spells (kernel configurations, see sw/spells/) ###
-# APP names the kernel; its spell lives in sw/spells/<dae|streaming>/$(APP),
-# the arch being taken from the directory of MAGE_CFG_HJSON.
-SPELL_ARCH = $(notdir $(patsubst %/,%,$(dir $(MAGE_CFG_HJSON))))
-SPELL_DIR ?= sw/spells/$(SPELL_ARCH)/$(APP)
+# APP names the kernel; its spell lives in sw/spells/dae/$(APP).
+SPELL_DIR ?= sw/spells/dae/$(APP)
 
 # Regenerates MageSpellBuilder.py for MAGE_CFG_HJSON; creates the spell.py
 # scaffold only if the kernel doesn't have one yet (it is hand-written).
 spell-gen:
-	@test -n "$(APP)" || (echo "Usage: make spell-gen APP=<kernel> MAGE_CFG_HJSON=config/<dae|streaming>/<cfg>.hjson" && exit 1)
+	@test -n "$(APP)" || (echo "Usage: make spell-gen APP=<kernel> MAGE_CFG_HJSON=config/dae/<cfg>.hjson" && exit 1)
 	mkdir -p $(SPELL_DIR)
 	$(PYTHON) util/spell-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir $(SPELL_DIR) --tpl-sv sw/spells/MageSpellBuilder.py.tpl
 	@if [ -e $(SPELL_DIR)/spell.py ]; then \
@@ -144,7 +98,7 @@ spell-gen:
 
 # Runs spell.py, producing spell.c next to it.
 spell-run:
-	@test -n "$(APP)" || (echo "Usage: make spell-run APP=<kernel> MAGE_CFG_HJSON=config/<dae|streaming>/<cfg>.hjson" && exit 1)
+	@test -n "$(APP)" || (echo "Usage: make spell-run APP=<kernel> MAGE_CFG_HJSON=config/dae/<cfg>.hjson" && exit 1)
 	$(PYTHON) $(SPELL_DIR)/spell.py
 
 verilator-sim:

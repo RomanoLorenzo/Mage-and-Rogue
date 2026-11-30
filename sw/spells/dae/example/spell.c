@@ -8,7 +8,6 @@ uint32_t *mage_load_stream     = ((int32_t *)(MAGE_LOAD_AGE_SEL_ADDR));
 uint32_t *mage_store_stream    = ((int32_t *)(MAGE_PEA_DMEM_SEL_ADDR));
 uint32_t *mage_agu             = ((int32_t *)(MAGE_CFG_START_ADDR));
 uint32_t *mage_age_strides     = ((int32_t *)(MAGE_STRIDES_START_ADDR));
-uint32_t *mage_stride_mode     = ((int32_t *)(MAGE_STRIDE_MODE_START_ADDR));
 uint32_t *mage_acc_hwlp_sel    = ((int32_t *)(MAGE_ACC_HWLP_SEL_START_ADDR));
 uint32_t *mage_pea             = ((int32_t *)(MAGE_PEA_CFG_START_ADDR));
 uint32_t *mage_pea_constants   = ((int32_t *)(MAGE_PEA_CONSTANTS_START_ADDR));
@@ -27,11 +26,6 @@ void mage_example_cfg(){
 	//Mage AGU Strides
 	mage_age_strides[0] = 0x1;
 	mage_age_strides[1] = 0x1;
-
-
-	//Mage AGU Stride Mode
-	mage_stride_mode[0] = 0x0;
-	mage_stride_mode[1] = 0x1;
 
 
 	//Mage AGU Acc Hwlp Sel

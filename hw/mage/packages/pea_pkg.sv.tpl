@@ -18,12 +18,7 @@ log_n_inputs_pe = 1 if n_inputs_pe == 1 else m.ceil(m.log2(n_inputs_pe))
 
 package pea_pkg;
 
-%if streaming_cgra == 1:
-  import stream_intf_pkg::*;
-%endif
-%if dae_cgra == 1:
   import agu_pkg::*;
-%endif
   
 
   ////////////////////////////////////////////////////////////////
@@ -74,21 +69,10 @@ package pea_pkg;
   localparam unsigned N_DIV_STAGE = 8;
 %endif
 
-%if streaming_cgra == 1:
-  ////////////////////////////////
-  //      RF configuration      //
-  ////////////////////////////////
-  localparam unsigned RF_CFG_BITS = 5;
-%endif
-
   ////////////////////////////////
   //   Number of PE's inputs    //
   ////////////////////////////////
-%if streaming_cgra == 1:
-  localparam unsigned N_INPUTS_PE = ${n_pe_in_stream + n_neigh_pe + 4};
-%elif dae_cgra == 1:
   localparam unsigned N_INPUTS_PE = ${n_neigh_pe + n_pe_in_mem + 3};
-%endif
   localparam unsigned LOG_N_INPUTS_PE = (N_INPUTS_PE == 1) ? 1 : $clog2(N_INPUTS_PE);
   
   ////////////////////////////////
@@ -101,35 +85,17 @@ package pea_pkg;
   localparam unsigned INSTR_SEL_LSB      = OP_B_SEL_MSB + 1;
   localparam unsigned INSTR_SEL_MSB      = INSTR_SEL_LSB + LOG_N_OPERATIONS - 1;
   
-  %if dae_cgra == 1 and format_part == 1:
+  %if format_part == 1:
     localparam unsigned VEC_MODE_SEL_LSB   = INSTR_SEL_MSB + 1;
     localparam unsigned VEC_MODE_SEL_MSB   = VEC_MODE_SEL_LSB + 2 - 1;
   %endif
   
-  %if streaming_cgra == 1:
-    localparam unsigned RF_SEL_LSB         = INSTR_SEL_MSB + 1;
-    localparam unsigned RF_SEL_MSB         = RF_SEL_LSB + RF_CFG_BITS - 1;
-  %endif
-  
   %if has_delay_pe == 1:
-    %if streaming_cgra == 1:
-    localparam unsigned DELAY_PE_SEL_LSB    = RF_SEL_MSB + 1;
-    localparam unsigned DELAY_PE_SEL_MSB    = DELAY_PE_SEL_LSB + $clog2(N_NEIGH_PE) - 1;
-    localparam unsigned DELAY_PE_OP_SEL_LSB = DELAY_PE_SEL_MSB + 1;
-    localparam unsigned DELAY_PE_OP_SEL_MSB = DELAY_PE_OP_SEL_LSB + 2 - 1;
-    %elif dae_cgra == 1 and format_part == 1:
+    %if format_part == 1:
     localparam unsigned DELAY_PE_SEL_LSB    = VEC_MODE_SEL_MSB + 1;
-    localparam unsigned DELAY_PE_SEL_MSB    = DELAY_PE_SEL_LSB + $clog2(N_NEIGH_PE) - 1;
-    localparam unsigned DELAY_PE_OP_SEL_LSB = DELAY_PE_SEL_MSB + 1;
-    localparam unsigned DELAY_PE_OP_SEL_MSB = DELAY_PE_OP_SEL_LSB + 3 - 1;
-    localparam unsigned DELAY_FWD_SEL_LSB   = DELAY_PE_OP_SEL_MSB + 1;
-    localparam unsigned DELAY_FWD_SEL_MSB   = DELAY_FWD_SEL_LSB + $clog2(N_NEIGH_PE) - 1;
-    localparam unsigned DELAY_IN_PE_SEL_LSB = DELAY_FWD_SEL_MSB + 1;
-    localparam unsigned DELAY_IN_PE_SEL_MSB = DELAY_IN_PE_SEL_LSB + LOG_N_INPUTS_PE - 1;
-    localparam unsigned DELAY_DEPTH_LSB     = DELAY_IN_PE_SEL_MSB + 1;
-    localparam unsigned DELAY_DEPTH_MSB     = DELAY_DEPTH_LSB + 2 - 1;
-    %elif dae_cgra == 1:
+    %else:
     localparam unsigned DELAY_PE_SEL_LSB    = INSTR_SEL_MSB + 1;
+    %endif
     localparam unsigned DELAY_PE_SEL_MSB    = DELAY_PE_SEL_LSB + $clog2(N_NEIGH_PE) - 1;
     localparam unsigned DELAY_PE_OP_SEL_LSB = DELAY_PE_SEL_MSB + 1;
     localparam unsigned DELAY_PE_OP_SEL_MSB = DELAY_PE_OP_SEL_LSB + 3 - 1;
@@ -139,16 +105,6 @@ package pea_pkg;
     localparam unsigned DELAY_IN_PE_SEL_MSB = DELAY_IN_PE_SEL_LSB + LOG_N_INPUTS_PE - 1;
     localparam unsigned DELAY_DEPTH_LSB     = DELAY_IN_PE_SEL_MSB + 1;
     localparam unsigned DELAY_DEPTH_MSB     = DELAY_DEPTH_LSB + 2 - 1;
-    %endif
-  %endif
-
-  %if streaming_cgra == 1 and format_part == 1:
-  %if has_delay_pe == 1:
-    localparam unsigned VEC_MODE_SEL_LSB   = DELAY_PE_OP_SEL_MSB + 1;
-  %else:
-    localparam unsigned VEC_MODE_SEL_LSB   = RF_SEL_MSB + 1;
-  %endif
-    localparam unsigned VEC_MODE_SEL_MSB   = VEC_MODE_SEL_LSB + 3 - 1;
   %endif
 
 %if dae_cgra == 1:
@@ -226,21 +182,6 @@ package pea_pkg;
   ////////////////////////////////
 
   typedef enum logic [LOG_N_INPUTS_PE-1:0]{
-%if  streaming_cgra == 1:
-    CONSTANT   = 4'b0000,
-  %for i in range(n_pe_in_stream):
-    STREAM_IN${i} = 4'b${'{:04b}'.format(i+1)},
-  %endfor
-    UP         = 4'b${'{:04b}'.format(n_pe_in_stream+1)},
-    LEFT       = 4'b${'{:04b}'.format(n_pe_in_stream+2)},
-    RIGHT      = 4'b${'{:04b}'.format(n_pe_in_stream+3)},
-    DOWN       = 4'b${'{:04b}'.format(n_pe_in_stream+4)},
-    SELF       = 4'b${'{:04b}'.format(n_pe_in_stream+5)},
-    RF         = 4'b${'{:04b}'.format(n_pe_in_stream+6)},
-  %if activation_computation == 1:
-    DELAY_OP   = 4'b${'{:04b}'.format(n_pe_in_stream+7)}
-  %endif
-%elif dae_cgra == 1:
 <% idx = 0 %>
     CONSTANT   = ${log_n_inputs_pe}'d${idx}, <% idx += 1 %>
   %for i in range(n_pe_in_mem):
@@ -251,7 +192,6 @@ package pea_pkg;
   %endfor
     SELF       = ${log_n_inputs_pe}'d${idx}, <% idx += 1 %>
     DELAY_OP   = ${log_n_inputs_pe}'d${idx}
-%endif
   }pe_mux_sel_t;
 
 %if has_delay_pe:

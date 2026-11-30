@@ -8,16 +8,6 @@
 #include "mage_params.h"
 #include "mage_regs.h"
 
-%if streaming_cgra == 1:
-////////////////////////////////////////////////////////////////
-//                                                            //
-//                       Streaming Mage                       //
-//                                                            //
-////////////////////////////////////////////////////////////////
-// number of 32-bit registers used to store PE accumulation values
-#define PEA_ACC_VALUES_SIZE ${n_pea_rows}
-%endif
-
 #ifdef __cplusplus
 extern "C"
 {
@@ -125,7 +115,6 @@ void mage_set_pea_constants(uint32_t pea_constants[MAGE_PEA_ROWS][MAGE_PEA_COLS]
  */
 void mage_set_pe_constant(uint32_t pea_constant, uint8_t row, uint8_t col);
 
-%if dae_cgra == 1:
 ////////////////////////////////////////////////////////////////
 //                                                            //
 //                          DAE Mage                          //
@@ -246,27 +235,6 @@ void mage_set_all_age_strides(uint32_t strides[MAGE_N_AGES]);
  */
 void mage_set_age_strides(uint32_t stream_id, uint32_t age_id, uint32_t strides);
 
-/**
- * @brief Sets the per-IV addressing mode for all Address Generation Engines (AGEs).
- *
- * Each IV can use its stride Si in linear mode (Si * i, mode bit 0) or tiled mode
- * ((i >> log2(Si)) * (i % Si), mode bit 1). In tiled mode Si must be a power of two and
- * the corresponding stride field (see mage_set_age_strides) must hold log2(Si) instead of Si.
- *
- * @param modes mode bitmask per AGE: bits [3:0] select the mode for strides S0..S3.
- */
-void mage_set_all_age_stride_modes(uint32_t modes[MAGE_N_AGES]);
-
-/**
- * @brief Sets the per-IV addressing mode for an Address Generation Engine (AGE).
- *
- * @param stream_id The stream ID.
- * @param age_id The age ID.
- * @param modes mode bitmask: bits [3:0] select the mode for strides S0..S3
- *              (0 = linear Si * i, 1 = tiled (i >> log2(Si)) * (i % Si)).
- */
-void mage_set_age_stride_mode(uint32_t stream_id, uint32_t age_id, uint32_t modes);
-
 
 %if kernel_len != 1:
 /**
@@ -342,46 +310,6 @@ void mage_set_store_stream(uint32_t store_stream[STORE_STREAM_SIZE]);
  */
 void mage_set_store_stream_reg(uint32_t store_stream, uint32_t reg);
 
-%endif
-%if streaming_cgra == 1:
-////////////////////////////////////////////////////////////////
-//                                                            //
-//                       Streaming Mage                       //
-//                                                            //
-////////////////////////////////////////////////////////////////
-/**
- * @brief Sets the selector for the outputs of a column of PEA.
- * 
- * @param sel_out The selectors for PEA columns.
- * @param pea_col PEA column.
- */
-void mage_set_sel_out_pea_cols(uint8_t sel_out, uint8_t pea_col);
-
-/**
- * @brief Sets the accumulation values for a PE.
- * 
- * @param pe_acc_values The accumulation value.
- * @param pe_row PE row.
- * @param pe_col PE col.
- */
-void mage_set_pe_acc_values(uint8_t acc_value, uint8_t pe_row, uint8_t pe_col);
-
-/**
- * @brief Sets the selector for the outputs of PEA.
- * 
- * @param sel_out The selectors for PEA output.
- */
-void mage_set_sel_out_xbar(uint8_t sel_out);
-
-/**
- * @brief Sets the configuration for Mage DMA channel.
- * 
- * @param n_dma_ch Number of the DMA channel.
- * @param cfg DMA channel configuration.
- */
-void mage_set_dma_rnw(uint8_t n_dma_ch, uint8_t cfg);
-
-%endif
 #ifdef __cplusplus
 }
 #endif

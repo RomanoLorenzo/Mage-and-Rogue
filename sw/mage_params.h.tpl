@@ -15,11 +15,7 @@ typedef struct {
 } bitfield_field32_t;
 #endif
 
-%if dae_cgra == 1:
 #include "mage_regs.h"
-%else:
-#include "rogue_regs.h"
-%endif
 
 %if format_full == 1:
 #define MAGE_PARTITIONED 0
@@ -33,7 +29,6 @@ typedef struct {
 #define MAGE_PEA_ROWS ${n_pea_rows}
 #define MAGE_PEA_COLS ${n_pea_cols}
 
-%if dae_cgra == 1:
 ////////////////////////////////////////////////////////////////
 //                            Mage                            //
 ////////////////////////////////////////////////////////////////
@@ -51,21 +46,7 @@ typedef struct {
 #define LOAD_STREAM_SIZE MAGE_LOAD_AGE_SEL_MULTIREG_COUNT
 // number of 32-bit registers used to store the configuration of store streams
 #define STORE_STREAM_SIZE MAGE_PEA_DMEM_SEL_MULTIREG_COUNT
-%endif
 
-%if streaming_cgra == 1:
-////////////////////////////////////////////////////////////////
-//                           Rogue                            //
-////////////////////////////////////////////////////////////////
-
-%if r_fifo_synch_placement_type == "g2":
-#define ROGUE_G2 1
-%elif r_fifo_synch_placement_type == "g4":
-#define ROGUE_G4 1
-%endif
-
-
-%endif
 #ifdef __cplusplus
 }
 #endif

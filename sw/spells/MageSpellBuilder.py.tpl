@@ -55,7 +55,6 @@ class MageSpellBuilder:
 
     def __init__(self):
 
-%if dae_cgra == 1:
         #------------------------------#
         #             HWLP             #
         #------------------------------#
@@ -96,19 +95,6 @@ class MageSpellBuilder:
         #------------------------------#
         self.pkeConfiguration = {}
 %endif
-%endif
-%if streaming_cgra == 1:
-        #------------------------------#
-        #   PEs Accumulation Values    #
-        #------------------------------#
-        self.peaAccValues = {}
-        self.binPeaAccValues = {}
-        #------------------------------#
-        #     PEA Output Selection     #
-        #------------------------------#
-        self.selPeaRowOutputConfiguration = {}
-        self.binSelPeaRowOutputConfiguration = {}
-%endif
         #------------------------------#
         #      PEA Configuration       #
         #------------------------------#
@@ -134,7 +120,6 @@ class MageSpellBuilder:
         self.kernelLength = ${kernel_len}
         self.meshType = "2D"
 
-%if dae_cgra == 1:
         #------------------------------#
         #  Load & Store Stream Params  #
         #------------------------------#
@@ -185,17 +170,14 @@ class MageSpellBuilder:
         self.nbitStartBank = 2
         self.nbitBlockSize = 2
         self.nbitIvConstraintSel = 3
-%endif
 
         #------------------------------#
         # PEA Output Selection Params  #
         #------------------------------#
-%if dae_cgra == 1:
         # Bits of each OUT_PEA_SEL field: must match the field width used by
         # peripheral_regs.sv.tpl (m.log there is the natural logarithm), which
         # is 2 bits for any array with up to 7 columns, not log2(n_pea_cols).
         self.nbitSelOutPeaRow = ${int(math.ceil(max(math.log(n_pea_cols), 2)))}
-%endif
 
 
         #------------------------------#
@@ -220,7 +202,6 @@ class MageSpellBuilder:
                 if j not in self.peaConstants[i]:
                     self.peaConstants[i][j] = {}
 
-%if dae_cgra == 1:
         # initializing self.loadStreamConfiguration
         for k in range(self.kernelLength):
             if k not in self.loadStreamConfiguration:
@@ -263,28 +244,10 @@ class MageSpellBuilder:
                         for k in range(self.n_age_per_stream_ds[j]):
                             if k not in self.aguConfiguration[i][j]:
                                 self.aguConfiguration[i][j][k] = {}
-%endif
-%if streaming_cgra == 1:
-        # initializing self.selPeaRowOutputConfiguration
-        for j in range(self.peaCols):
-            peaOutputId = str(j)
-            if peaOutputId not in self.selPeaRowOutputConfiguration:
-                self.selPeaRowOutputConfiguration[j]= {}
-        
-
-        # insert in self.peaAccValues each PE
-        for i in range(self.peaRows):
-            for j in range(self.peaCols):
-                if i not in self.peaAccValues:
-                    self.peaAccValues[i] = {}
-                if j not in self.peaAccValues[i]:
-                    self.peaAccValues[i][j] = {}
-%endif
 
     #--------------------------------------------------------------#
     #                   Configuration Functions                    #
     #--------------------------------------------------------------#
-%if dae_cgra == 1:
     def insertHwlpConfiguration(self, ilb, flb, li):
         """Set the 4-level hardware loop bounds.
 
@@ -356,7 +319,6 @@ class MageSpellBuilder:
             "ii": ii,
             "vecMode": vecMode
         }
-%endif
 
     def insertPeConstant(self, peRow, peCol, constant):
         """Set the constant register value for a PE.
@@ -372,24 +334,8 @@ class MageSpellBuilder:
         """
         self.peaConstants[peRow][peCol] = constant
 
-%if streaming_cgra == 1:
-    def insertPeAccValue(self, peRow, peCol, accValue):
-        """Set the accumulation reset value for a PE (streaming mode only).
-
-        When a PE uses the ACC operation its internal accumulator is reset to
-        this value at the start of each DMA transfer. Use an integer literal or
-        a C macro name (string) that will be emitted verbatim in spell.c.
-
-        Args:
-            peRow:    Row index (0-based).
-            peCol:    Column index (0-based).
-            accValue: Reset value (integer or C identifier string).
-        """
-        self.peaAccValues[peRow][peCol] = accValue
-%endif
 
 %if kernel_len != 1:
-%if dae_cgra == 1:
     %if format_full == 1:
         %if has_delay_pe == 1:
     def insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, delayOpSel):
@@ -404,25 +350,7 @@ class MageSpellBuilder:
     def insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, vecMode):
         %endif
     %endif
-%endif
-%if streaming_cgra == 1:
-    %if format_full == 1:
-        %if has_delay_pe == 1:
-    def insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, enRF, delayOpSel):
-        %else:
-    def insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, enRF):
-        %endif
-    %endif
-    %if format_part == 1:
-        %if has_delay_pe == 1:
-    def insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, vecMode, enRF, delayOpSel):
-        %else:
-    def insertPeConfiguration(self, peId, time, rangeInit, rangeFinal, input0, input1, operation, vecMode, enRF):
-        %endif
-    %endif
-%endif
 %else:
-%if dae_cgra == 1:
     %if format_full == 1:
         %if has_delay_pe == 1:
     def insertPeConfiguration(self, peId, input0, input1, operation, delayOpSel):
@@ -437,23 +365,6 @@ class MageSpellBuilder:
     def insertPeConfiguration(self, peId, input0, input1, operation, vecMode):
         %endif
     %endif
-%endif
-%if streaming_cgra == 1:
-    %if format_full == 1:
-        %if has_delay_pe == 1:
-    def insertPeConfiguration(self, peId, input0, input1, operation, enRF, delayOpSel):
-        %else:
-    def insertPeConfiguration(self, peId, input0, input1, operation, enRF):
-        %endif
-    %endif
-    %if format_part == 1:
-        %if has_delay_pe == 1:
-    def insertPeConfiguration(self, peId, input0, input1, operation, vecMode, enRF, delayOpSel):
-        %else:
-    def insertPeConfiguration(self, peId, input0, input1, operation, vecMode, enRF):
-        %endif
-    %endif
-%endif
 %endif
 %if format_part == 1:
 <%
@@ -481,9 +392,6 @@ class MageSpellBuilder:
     %if format_part == 1:
             self.peaConfiguration[i][peId]["vecMode"] = vm
     %endif
-    %if streaming_cgra == 1:
-            self.peaConfiguration[i][peId]["enRF"] = enRF
-    %endif
     %if has_delay_pe == 1:
             self.peaConfiguration[i][peId]["delayOpSel"] = delayOpSel
     %endif
@@ -495,15 +403,11 @@ class MageSpellBuilder:
     %if format_part == 1:
         self.peaConfiguration[0][peId]["vecMode"] = vm
     %endif
-    %if streaming_cgra == 1:
-        self.peaConfiguration[0][peId]["enRF"] = enRF
-    %endif
     %if has_delay_pe == 1:
         self.peaConfiguration[0][peId]["delayOpSel"] = delayOpSel
     %endif
 %endif
 
-%if dae_cgra == 1:
     %if kernel_len != 1:
     def insertLoadStreamConfiguration(self, time, rangeInit, rangeFinal, peGroup, peId, loadAgeId):
     %else:
@@ -582,20 +486,7 @@ class MageSpellBuilder:
             "cfg": peaSelectedColumn
         }
 %endif
-%endif
-%if streaming_cgra == 1:
-    def insertSelOutPeaRowConfiguration(self, peaOutputId, peaSelectedRow):
-        if (peaSelectedRow == 0):
-            cfg = format(0, 'b').zfill(8)
-        else:
-            cfg = format(peaSelectedRow, 'b').zfill(8)
 
-        self.selPeaRowOutputConfiguration[peaOutputId] = {
-            "cfg": cfg
-        }
-%endif
-
-%if dae_cgra == 1:
     %if kernel_len != 1:
     def insertAgeConfiguration(self, time, rangeInit, rangeFinal, streamId, ageId, loopSel, startBank, numBanks, blockSize, loadNotStore, selIvConstraint, isAccStore, isActive, array, strideModes=None, accHwlpSel=0):
     %else:
@@ -741,7 +632,6 @@ class MageSpellBuilder:
             ivConstraint: Threshold value (integer); 0 means no constraint.
         """
         self.aguConfiguration[0][streamId][ageId]["constraint"] = ivConstraint
-%endif
 
     #--------------------------------------------------------------#
     #                Generation of C Configurations                #
@@ -776,20 +666,6 @@ class MageSpellBuilder:
                 if k not in self.binPeaConstants[j]:
                     self.binPeaConstants[j][k] = {}
 
-%if streaming_cgra == 1:
-        for j in range(self.peaCols):
-            peaOutputId = str(j)
-            if peaOutputId not in self.binSelPeaRowOutputConfiguration:
-                self.binSelPeaRowOutputConfiguration[peaOutputId] = {}
-
-        for j in range(self.peaRows):
-            for k in range(self.peaCols):
-                if j not in self.binPeaAccValues:
-                    self.binPeaAccValues[j] = {}
-                if k not in self.binPeaAccValues[j]:
-                    self.binPeaAccValues[j][k] = {}
-%endif
-%if dae_cgra == 1:
             if i not in self.binSelPeaColOutputConfiguration:
                 self.binSelPeaColOutputConfiguration[i] = {}
                 for j in range(self.peaRows):
@@ -833,13 +709,11 @@ class MageSpellBuilder:
                         for k in range(self.n_age_per_stream_ds[j]):
                             if k not in self.binStoreStreamConfiguration[i][j]:
                                 self.binStoreStreamConfiguration[i][j][k] = {}
-%endif
 
         for j in range(self.peaRows):
             for k in range(self.peaCols):
                 self.binPeaConstants[j][k] = self.peaConstants[j][k]
 
-%if dae_cgra == 1:
     %if format_full == 1:
         for i in range(self.kernelLength):
             for j in range(self.peaRows):
@@ -869,40 +743,7 @@ class MageSpellBuilder:
                     binPe += str(self.peaConfiguration[i][peId]["input0"])
                     self.binPeaConfiguration[i][peId] = binPe
     %endif
-%endif
 
-%if streaming_cgra == 1:
-    %if format_full == 1:
-        for i in range(self.kernelLength):
-            for j in range(self.peaRows):
-                for k in range(self.peaCols):
-                    peId = str(j) + str(k)
-                    binPe = ""
-    %if has_delay_pe == 1:
-                    binPe += str(self.peaConfiguration[i][peId]["delayOpSel"])
-    %endif
-                    binPe += format(int(str(self.peaConfiguration[i][peId]["enRF"]), 2), 'b').zfill(5)
-                    binPe += str(self.peaConfiguration[i][peId]["operation"])
-                    binPe += str(self.peaConfiguration[i][peId]["input1"])
-                    binPe += str(self.peaConfiguration[i][peId]["input0"])
-                    self.binPeaConfiguration[i][peId] = binPe
-    %endif
-    %if format_part == 1:
-        for i in range(self.kernelLength):
-            for j in range(self.peaRows):
-                for k in range(self.peaCols):
-                    peId = str(j) + str(k)
-                    binPe = str(self.peaConfiguration[i][peId]["vecMode"])
-    %if has_delay_pe == 1:
-                    binPe += str(self.peaConfiguration[i][peId]["delayOpSel"])
-    %endif
-                    binPe += format(int(str(self.peaConfiguration[i][peId]["enRF"]), 2), 'b').zfill(5)
-                    binPe += str(self.peaConfiguration[i][peId]["operation"])
-                    binPe += str(self.peaConfiguration[i][peId]["input1"])
-                    binPe += str(self.peaConfiguration[i][peId]["input0"])
-                    self.binPeaConfiguration[i][peId] = binPe
-    %endif
-%endif
 
 <%
     # Same field widths as pea_pkg.sv.tpl.
@@ -926,13 +767,7 @@ class MageSpellBuilder:
                     raise ValueError(f"PE {peId}: configuration word is {len(binPe)} bits, expected ${pe_word_bits}; "
                                      "check the width of each insertPeConfiguration argument")
 
-%if streaming_cgra == 1:
-        for j in range(self.peaRows):
-            for k in range(self.peaCols):
-                self.binPeaAccValues[j][k] = self.peaAccValues[j][k]
-%endif
 
-%if dae_cgra == 1:
         
         # Xbar Banks-PEA Configuration
         for i in range(self.kernelLength):
@@ -956,14 +791,6 @@ class MageSpellBuilder:
                     peaOutputId = str(j) + str(k)
                     self.binSelPeaColOutputConfiguration[i][peaOutputId] = format(int(
                         self.selPeaColOutputConfiguration[i][peaOutputId]["cfg"]), 'b').zfill(self.nbitSelOutPeaRow)
-%endif
-%if streaming_cgra == 1:                    
-        for j in range(self.peaCols):
-            peaOutputId = str(j)
-            self.binSelPeaRowOutputConfiguration[peaOutputId] = format(int(
-                self.selPeaRowOutputConfiguration[peaOutputId]["cfg"]), 'b').zfill(8)
-%endif
-%if dae_cgra == 1:
         # AGU Configuration
         for i in range(self.kernelLength):
             for j in range(len(self.n_age_per_stream_ds)):
@@ -1023,9 +850,7 @@ class MageSpellBuilder:
                         self.ageIvConstraints[i][j][k] = "none"
                         self.ageStrideModes[i][j][k] = "none"
                         self.ageAccHwlpSel[i][j][k] = "none"
-%endif
 
-%if dae_cgra == 1:
     def _writePackedFields(self, f, regName, varName, fields, width):
         """Pack fixed-width bit-string fields LSB-first into 32-bit words and
         emit the corresponding register writes (skipped if all zero)."""
@@ -1043,7 +868,6 @@ class MageSpellBuilder:
             f.write(f"\t{regName}[{w}] = {varName}[{w}];\n")
         f.write("\n")
 
-%endif
     def generateCSpell(self, appName, outPath="./spell.c"):
         """Write spell.c — a C function that programs the CGRA via MMIO writes.
 
@@ -1065,7 +889,6 @@ class MageSpellBuilder:
             outPath: Path of the generated C file.
         """
         with open(outPath, 'w') as f:
-%if dae_cgra == 1:
             #------------------------------#
             #          Variables           #
             #------------------------------#
@@ -1086,21 +909,10 @@ class MageSpellBuilder:
             f.write("uint32_t *mage_acc_hwlp_sel    = ((int32_t *)(MAGE_ACC_HWLP_SEL_START_ADDR));\n")
             f.write("uint32_t *mage_pea             = ((int32_t *)(MAGE_PEA_CFG_START_ADDR));\n")
             f.write("uint32_t *mage_pea_constants   = ((int32_t *)(MAGE_PEA_CONSTANTS_START_ADDR));\n\n")
-%endif
-%if streaming_cgra == 1:
-            #------------------------------#
-            #          Variables           #
-            #------------------------------#
-            f.write("uint32_t *mage_pea             = (int32_t *)(MAGE_PEA_CFG_START_ADDR);\n")
-            f.write("uint32_t *mage_sel_out_pea     = (int32_t *)(MAGE_COL_RES_SEL_START_ADDR);\n")
-            f.write("uint32_t *mage_pe_acc_values   = (int32_t *)(MAGE_ACC_VALUES_START_ADDR);\n")
-            f.write("uint32_t *mage_pea_constants   = (int32_t *)(MAGE_PEA_CONSTANTS_START_ADDR);\n\n")
-%endif
             #------------------------------#
             #         Kernel Name          #
             #------------------------------#
             f.write("void" + " mage_" + appName + "_cfg(){\n")
-%if dae_cgra == 1:
             #------------------------------#
             #  General Configuration Bits  #
             #------------------------------#
@@ -1282,51 +1094,6 @@ class MageSpellBuilder:
                         fields.append(self.binSelPeaColOutputConfiguration[i][str(j) + str(side)])
             self._writePackedFields(f, "mage_sel_out_pea", "selOutPeaConfig", fields, self.nbitSelOutPeaRow)
 
-%endif
-%if streaming_cgra == 1:
-            #------------------------------#
-            #     PEA Output Selection     #
-            #------------------------------#
-            f.write("\n\t//Mage Selection of Column Output Configuration\n")
-            fullString = ""
-            for j in range(self.peaCols):
-                peaOutputId = str(j)
-                fullString = self.binSelPeaRowOutputConfiguration[peaOutputId] + fullString
-
-            tmpList = {}
-            numConfigSelOutPeaRow = m.ceil((self.kernelLength*self.peaCols*8)/32)
-            for i in range(numConfigSelOutPeaRow):
-                if i not in tmpList:
-                    tmpList[i] = ""
-                tmpList[i] = fullString[i*32:(i+1)*32]
-
-            for i in range(numConfigSelOutPeaRow):
-                tmpList[i] = hex(int(tmpList[i], 2))
-
-            selOutPeaConfigString = "\tuint32_t selOutPeaConfig[" + str(numConfigSelOutPeaRow) + "] = {"
-            for i in range(numConfigSelOutPeaRow - 1, -1, -1):
-                if i == 0:
-                    selOutPeaConfigString += tmpList[i] + "};\n"
-                else:
-                    selOutPeaConfigString += tmpList[i] + ", "
-            f.write(selOutPeaConfigString)
-            for i in range(0, numConfigSelOutPeaRow):
-                f.write("\tmage_sel_out_pea[" + str(i) + "] = selOutPeaConfig[" + str(i) + "];\n")
-            f.write("\n")
-
-            #------------------------------#
-            #   PEs Accumulation Values    #
-            #------------------------------#
-            f.write("\n\t//Mage PEA Accumulation Values\n")
-            for j in range(self.peaRows):
-                for k in range(self.peaCols):
-                    if self.peaAccValues[j][k] != 0:
-                        if isinstance(self.peaAccValues[j][k], str):
-                            f.write("\tmage_pe_acc_values[" + str(j*self.peaCols+k) + "] = " + self.peaAccValues[j][k] + ";\n")
-                        else:
-                            f.write("\tmage_pe_acc_values[" + str(j*self.peaCols+k) + "] = " + hex(self.binPeaAccValues[j][k]) + ";\n")
-            f.write("\n")
-%endif
             
             #------------------------------#
             #        PEs Constants         #
