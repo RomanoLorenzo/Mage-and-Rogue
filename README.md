@@ -68,3 +68,11 @@ Neither of these actions needs to be performed manually:
 - To attach Mage, run `python3 mage-attach` from the parent CVA6 repository. By default, it automatically detects and attaches the configuration generated in `sw/mage.h`. You can also pass `-c <path>` to attach a specific configuration.
 - To check current attachment status, run `python3 mage-attach --status` from the parent repository. This reports whether Mage is attached, the active configuration, SpM bank count, memory size, and checks alignment with `sw/mage.h`.
 - To detach Mage and restore pristine SoC files, run `python3 mage-detach` from the parent repository.
+
+## Preliminary results
+
+| Commit hash | Area [1] | Notes |
+| -------- | ------- | ------- |
+| `4360f3b` | $280275.422000$ | With AXI-OBI/reg bridges |
+
+[1] Chip area for top module '\mage_axi_wrapper'
