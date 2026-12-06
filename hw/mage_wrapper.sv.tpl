@@ -5,33 +5,39 @@
 // File: mage_wrapper.sv
 // Author: Alessio Naclerio
 // Date: 26/02/2025
-// Description: Top entity for Mage ecnompassing the SpM, memory decoder and the CGRA
+// Description: Top entity for Mage encompassing the SpM, multi-channel AXI arbiter, and the CGRA
 
 module mage_wrapper
   import agu_pkg::*;
   import xbar_pkg::*;
   import pea_pkg::*;
   import reg_pkg::*;
-  import obi_pkg::*;
-(
-    input  logic      clk_i,
-    input  logic      rst_n_i,
-    // AHB Slave
-    input  obi_req_t  slave_req_i,
-    output obi_resp_t slave_resp_o,
-    //Interrupts
-    output logic      mage_intr_o,
-    // APB interface
-    input  reg_req_t  reg_req_i,
-    output reg_rsp_t  reg_rsp_o
+#(
+    parameter int unsigned NumChannels            = 2,
+    parameter bit          AllowExternalSpmInExec = 1'b0
+) (
+    input  logic                            clk_i,
+    input  logic                            rst_n_i,
+    // Parallel 32-bit external memory-stream channels (CSR + SpM unified)
+    input  logic [NumChannels-1:0]          ext_req_i,
+    input  logic [NumChannels-1:0]          ext_we_i,
+    input  logic [NumChannels-1:0][   3:0]  ext_strb_i,
+    input  logic [NumChannels-1:0][  31:0]  ext_addr_i,
+    input  logic [NumChannels-1:0][  31:0]  ext_wdata_i,
+    output logic [NumChannels-1:0]          ext_gnt_o,
+    output logic [NumChannels-1:0]          ext_rvalid_o,
+    output logic [NumChannels-1:0][  31:0]  ext_rdata_o,
+    output logic [NumChannels-1:0]          ext_err_o,
+    // Interrupt
+    output logic                            mage_intr_o
 );
 %if dae_cgra == 1:
-  //mage fsm state
+  // Mage FSM state and SpM layout config
   state_t                                                  state;
   logic   [            2:0]                                reg_block_size;
   logic   [  N_STREAMS-1:0]                                reg_stream_xor_mode;
   ////////////////////////////////////////////////////////////////
-  //                agu signals to Data Memory                 //
+  //                AGU signals to Data Memory                  //
   ////////////////////////////////////////////////////////////////
   logic   [            N_BANKS-1:0]                        agu_dmem_req;
   logic   [            N_BANKS-1:0]                        agu_dmem_we;
@@ -47,17 +53,12 @@ module mage_wrapper
   logic   [            N_BANKS-1:0][$clog2(BANK_SIZE)-1:0] dmem_addr;
   logic   [            N_BANKS-1:0][           N_BITS-1:0] dmem_wdata;
   logic   [            N_BANKS-1:0][           N_BITS-1:0] dmem_rdata;
-  ////////////////////////////////////////////////////////////////
-  //              External signals to Data Memory               //
-  ////////////////////////////////////////////////////////////////
-  logic                                                    ext_dmem_req;
-  logic                                                    ext_dmem_we;
-  logic   [3:0]                                            ext_dmem_be;
-  logic   [32-1:0]                        ext_dmem_addr;
-  logic   [32-1:0]                        ext_dmem_wdata;
-  logic   [32-1:0]                        ext_dmem_rdata;
-  logic                                                    ext_dmem_valid;
 %endif
+  ////////////////////////////////////////////////////////////////
+  //                 Internal CSR reg_intf                      //
+  ////////////////////////////////////////////////////////////////
+  reg_req_t                                                reg_req;
+  reg_rsp_t                                                reg_rsp;
 
   ////////////////////////////////////////////////////////////////
   //                            Mage                            //
@@ -74,8 +75,8 @@ module mage_wrapper
       .dmem_wdata_o(agu_dmem_wdata),
       .dmem_rdata_i(agu_dmem_rdata),
       .mage_intr_o(mage_intr_o),
-      .reg_req_i(reg_req_i),
-      .reg_rsp_o(reg_rsp_o)
+      .reg_req_i(reg_req),
+      .reg_rsp_o(reg_rsp)
   );
 
 %if dae_cgra == 1:
@@ -95,58 +96,40 @@ module mage_wrapper
   );
 
   ////////////////////////////////////////////////////////////////
-  //                        SpM Decoder                         //
+  //          Multi-Channel Address Decoder & Arbiter           //
   ////////////////////////////////////////////////////////////////
-  dmem_decoder dmem_decoder_inst (
-      .clk_i,
-      .rst_n_i,
-      .state_i(state),
-      .reg_block_size_i(reg_block_size),
+  mage_axi_arbiter #(
+      .NumChannels           (NumChannels),
+      .AllowExternalSpmInExec(AllowExternalSpmInExec)
+  ) mage_axi_arbiter_inst (
+      .clk_i                (clk_i),
+      .rst_n_i              (rst_n_i),
+      .state_i              (state),
+      .reg_block_size_i     (reg_block_size),
       .reg_stream_xor_mode_i(reg_stream_xor_mode),
-      .agu_dmem_req_i(agu_dmem_req),
-      .agu_dmem_we_i(agu_dmem_we),
-      .agu_dmem_addr_i(agu_dmem_addr),
-      .agu_dmem_wdata_i(agu_dmem_wdata),
-      .ext_dmem_req_i(ext_dmem_req),
-      .ext_dmem_we_i(ext_dmem_we),
-      .ext_dmem_be_i(ext_dmem_be),
-      .ext_dmem_addr_i(ext_dmem_addr),
-      .ext_dmem_wdata_i(ext_dmem_wdata),
-      .dmem_req_o(dmem_req),
-      .dmem_we_o(dmem_we),
-      .dmem_be_o(dmem_be),
-      .dmem_addr_o(dmem_addr),
-      .dmem_wdata_o(dmem_wdata),
-      .agu_dmem_rdata_o(agu_dmem_rdata),
-      .dmem_rdata_i(dmem_rdata),
-      .ext_dmem_valid_o(ext_dmem_valid),
-      .ext_dmem_gnt_o(),
-      .ext_dmem_rdata_o(ext_dmem_rdata)
+      .agu_dmem_req_i       (agu_dmem_req),
+      .agu_dmem_we_i        (agu_dmem_we),
+      .agu_dmem_addr_i      (agu_dmem_addr),
+      .agu_dmem_wdata_i     (agu_dmem_wdata),
+      .agu_dmem_rdata_o     (agu_dmem_rdata),
+      .dmem_req_o           (dmem_req),
+      .dmem_we_o            (dmem_we),
+      .dmem_be_o            (dmem_be),
+      .dmem_addr_o          (dmem_addr),
+      .dmem_wdata_o         (dmem_wdata),
+      .dmem_rdata_i         (dmem_rdata),
+      .reg_req_o            (reg_req),
+      .reg_rsp_i            (reg_rsp),
+      .ext_req_i            (ext_req_i),
+      .ext_we_i             (ext_we_i),
+      .ext_strb_i           (ext_strb_i),
+      .ext_addr_i           (ext_addr_i),
+      .ext_wdata_i          (ext_wdata_i),
+      .ext_gnt_o            (ext_gnt_o),
+      .ext_rvalid_o         (ext_rvalid_o),
+      .ext_rdata_o          (ext_rdata_o),
+      .ext_err_o            (ext_err_o)
   );
-
-  /* always_comb begin
-    case(state)
-
-      EXEC: begin
-        slave_resp_o.gnt    = 1'b0;
-        slave_resp_o.rvalid = 1'b0;
-      end
-
-      default: begin
-        slave_resp_o.gnt    = 1'b1;
-        slave_resp_o.rvalid = 1'b1;
-      end
-    endcase
-  end */
-
-  assign slave_resp_o.gnt    = 1'b1;
-  assign slave_resp_o.rvalid = ext_dmem_valid;
-  assign slave_resp_o.rdata  = ext_dmem_rdata;
-  assign ext_dmem_req        = slave_req_i.req;
-  assign ext_dmem_addr       = slave_req_i.addr;
-  assign ext_dmem_we         = slave_req_i.we;
-  assign ext_dmem_be         = slave_req_i.be;
-  assign ext_dmem_wdata      = slave_req_i.wdata;
 %endif
 
 endmodule : mage_wrapper

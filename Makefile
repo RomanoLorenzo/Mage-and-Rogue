@@ -31,7 +31,7 @@ mage-gen:
 		hw/mage/access/age.sv \
 		hw/mage/packages/pea_pkg.sv \
 		hw/mage/configuration/peripheral_regs.sv \
-		hw/mage/dmem_decoder.sv \
+		hw/mage/mage_addr_map_ch.sv \
 		hw/mage_top.sv \
 		hw/mage_wrapper.sv \
 		hw/mage/configuration/mage_regs.hjson \
@@ -51,7 +51,7 @@ mage-gen:
 	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/access --tpl-sv hw/mage/access/age.sv.tpl
 	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/packages --tpl-sv hw/mage/packages/pea_pkg.sv.tpl
 	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/configuration --tpl-sv hw/mage/configuration/peripheral_regs.sv.tpl
-	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage --tpl-sv hw/mage/dmem_decoder.sv.tpl
+	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage --tpl-sv hw/mage/mage_addr_map_ch.sv.tpl
 	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw --tpl-sv hw/mage_top.sv.tpl
 	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw --tpl-sv hw/mage_wrapper.sv.tpl
 	$(PYTHON) util/mage-gen.py --mage_cfg $(MAGE_CFG_HJSON) --outdir hw/mage/configuration --tpl-sv hw/mage/configuration/mage_regs.hjson.tpl
@@ -153,6 +153,7 @@ vericheck-lite: flist
 	fi
 
 VERILATOR_BUILD_DIR = build/verilator_check
+TB_MAGE_AXI_SV = $(abspath tb/tb_mage_axi64_top.sv)
 TB_MAGE_AXI = $(abspath tb/tb_mage_axi_wrapper.cpp)
 
 vericheck: flist
@@ -160,10 +161,10 @@ vericheck: flist
 	verilator --cc --exe --build -j $$(nproc) \
 		--Mdir $(VERILATOR_BUILD_DIR) \
 		-Wno-fatal -Wno-UNOPTFLAT --error-limit 0 \
-		waivers.vlt -f Flist.mage --top-module mage_axi_wrapper \
+		waivers.vlt -f Flist.mage $(TB_MAGE_AXI_SV) --top-module tb_mage_axi64_top \
 		$(TB_MAGE_AXI) 2>&1 | tee verilator_build.log
 	@echo "\n[INFO] Running compiled Verilator simulation executable..."
-	./$(VERILATOR_BUILD_DIR)/Vmage_axi_wrapper
+	./$(VERILATOR_BUILD_DIR)/Vtb_mage_axi64_top
 	@echo "\n[SUCCESS] Verilator full C++ compilation and simulation check PASSED!"
 
 clean-repo: clean-build clean-synthesis

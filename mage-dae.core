@@ -60,7 +60,8 @@ filesets:
 
   files_wrapper:
     files:  
-    - hw/mage/dmem_decoder.sv
+    - hw/mage/mage_addr_map_ch.sv
+    - hw/mage/mage_axi_arbiter.sv
     - hw/mage_wrapper.sv
     file_type: systemVerilogSource
 

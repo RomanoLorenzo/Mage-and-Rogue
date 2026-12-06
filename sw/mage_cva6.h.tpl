@@ -16,7 +16,7 @@ extern "C"
 #define MAGE_SIZE                 ((uintptr_t)0x00100000U)
 #define MAGE_END_ADDRESS          (MAGE_START_ADDRESS + MAGE_SIZE)
 
-#define MAGE_PERIPH_START_ADDRESS ((uintptr_t)0x50000000U)
+#define MAGE_PERIPH_START_ADDRESS ((uintptr_t)0xF0100000U)
 #define MAGE_PERIPH_SIZE          ((uintptr_t)0x00001000U)
 #define MAGE_PERIPH_END_ADDRESS   (MAGE_PERIPH_START_ADDRESS + MAGE_PERIPH_SIZE)
 
