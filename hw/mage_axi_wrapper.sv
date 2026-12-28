@@ -43,8 +43,10 @@ module mage_axi_wrapper #(
     input  axi_req_t axi_req_i,
     /// Unified AXI4+ATOP slave interface (SpM + CSR), response output
     output axi_rsp_t axi_rsp_o,
-    /// Mage interrupt output
-    output logic     mage_intr_o
+    /// Mage interrupt output (level-triggered in shadow mode, 1-cycle pulse in legacy mode)
+    output logic     mage_intr_o,
+    /// 1-cycle stage completion pulse for autonomous DMA hardware triggering
+    output logic     mage_stage_done_o
 );
 
   localparam int unsigned NumChannels = AxiDataWidth / 32;
@@ -128,8 +130,9 @@ module mage_axi_wrapper #(
       .ext_gnt_o   (mem_gnt),
       .ext_rvalid_o(mem_rvalid),
       .ext_rdata_o (mem_rdata),
-      .ext_err_o   (mem_err),
-      .mage_intr_o (mage_intr_o)
+      .ext_err_o        (mem_err),
+      .mage_intr_o      (mage_intr_o),
+      .mage_stage_done_o(mage_stage_done_o)
   );
 
 endmodule : mage_axi_wrapper

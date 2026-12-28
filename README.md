@@ -74,12 +74,26 @@ Neither of these actions needs to be performed manually:
 - To check current attachment status, run `python3 mage-attach --status` from the parent repository. This reports whether Mage is attached, the active configuration, SpM bank count, memory size, and checks alignment with `sw/mage.h`.
 - To detach Mage and restore pristine SoC files, run `python3 mage-detach` from the parent repository.
 
-## Preliminary results
+## Preliminary results (Nangate45 library)
 
-| Commit hash | Area [1] | Notes |
-| -------- | ------- | ------- |
-| `4360f3b` | $280275.422000$ | Legacy dual AXI-OBI/reg bridges (2U NTT config, Nangate45, $F_{\max}=169.78\text{ MHz}$) |
-| `28f4c2e` | $271647.710000$ | Unified native multi-channel AXI4 (`mage_axi_to_detailed_mem`, 2U NTT config, Nangate45, $F_{\max}=171.53\text{ MHz}$) |
-| Current | $295952.930000$ | Implemented shadow registers ($F_{\max} = 72.20\text{ MHz}$) |
+Run:
+```Bash
+make -C verif/sim area-fmax SCOPE=mage HIER=1 SYNTH_OPT=min
+```
 
-[1] Chip area for top module '\mage_axi_wrapper' expressed in $\mu m^{2}$ for 2U configuration.
+| Commit hash | Area in $\mu m^{2}$ [1] | $F_{\max}$ in $MHz$ [2] | Notes |
+| :---: | :---: | :---: | --- |
+| `4360f3b` | $280275.422000$ | $169.78$ | Legacy dual AXI-OBI/reg bridges |
+| `28f4c2e` | $271647.710000$ | $171.53$ | Unified native multi-channel AXI4 interface |
+| `5f8c1c3` | $295952.930000$ | $72.20$ | Implemented shadow CSR |
+| Current | $296572.710000$ | $72.15$ | Implemented Mage's autonoumus interrupt toward DMA |
+
+[1] Command:
+```Bash
+grep -ni "Chip area for top module" verif/sim/out_synth/mage_mage_axi_wrapper/yosys.log
+```
+
+[2] Command:
+```Bash
+grep -ni "wns max" verif/sim/out_synth/mage_mage_axi_wrapper/sta.log
+```

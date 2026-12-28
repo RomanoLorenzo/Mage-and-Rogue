@@ -30,8 +30,9 @@ module mage_top
     output logic     [N_BANKS-1:0][$clog2(BANK_SIZE)-1:0] dmem_addr_o,
     output logic     [N_BANKS-1:0][           N_BITS-1:0] dmem_wdata_o,
     input  logic     [N_BANKS-1:0][           N_BITS-1:0] dmem_rdata_i,
-    /* Interrupt */
-    output logic                                          mage_intr_o
+    /* Interrupt & DMA hardware trigger */
+    output logic                                          mage_intr_o,
+    output logic                                          mage_stage_done_o
 );
 
   logic reg_start;
@@ -209,7 +210,8 @@ module mage_top
       .intr_o(fsm_intr),
       .state_o(state)
   );
-  assign state_o = state;
+  assign state_o           = state;
+  assign mage_stage_done_o = fsm_intr;
 
   ////////////////////////////////////////////////////////////////
   //           Optional Hardware Performance Counter            //

@@ -102,11 +102,12 @@ module tb_mage_axi64_top (
       .axi_req_t   (tb_axi64_req_t),
       .axi_rsp_t   (tb_axi64_rsp_t)
   ) i_dut (
-      .clk_i      (clk_i),
-      .rst_ni     (rst_ni),
-      .axi_req_i  (axi_req),
-      .axi_rsp_o  (axi_rsp),
-      .mage_intr_o(mage_intr_o)
+      .clk_i            (clk_i),
+      .rst_ni           (rst_ni),
+      .axi_req_i        (axi_req),
+      .axi_rsp_o        (axi_rsp),
+      .mage_intr_o      (mage_intr_o),
+      .mage_stage_done_o()
   );
 
 endmodule : tb_mage_axi64_top

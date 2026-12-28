@@ -28,8 +28,9 @@ module mage_wrapper
     output logic [NumChannels-1:0]          ext_rvalid_o,
     output logic [NumChannels-1:0][  31:0]  ext_rdata_o,
     output logic [NumChannels-1:0]          ext_err_o,
-    // Interrupt
-    output logic                            mage_intr_o
+    // Interrupt & DMA hardware trigger
+    output logic                            mage_intr_o,
+    output logic                            mage_stage_done_o
 );
 %if dae_cgra == 1:
   // Mage FSM state and SpM layout config
@@ -75,6 +76,7 @@ module mage_wrapper
       .dmem_wdata_o(agu_dmem_wdata),
       .dmem_rdata_i(agu_dmem_rdata),
       .mage_intr_o(mage_intr_o),
+      .mage_stage_done_o(mage_stage_done_o),
       .reg_req_i(reg_req),
       .reg_rsp_o(reg_rsp)
   );
