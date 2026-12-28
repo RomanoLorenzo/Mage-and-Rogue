@@ -57,7 +57,7 @@ module fsm
 
       DONE: begin
         intr = 1'b1;
-        next_state = IDLE;
+        next_state = start_i ? EXEC : IDLE;
       end
 
       default: begin

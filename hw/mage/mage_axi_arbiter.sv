@@ -60,7 +60,7 @@ module mage_axi_arbiter
   logic [NumChannels-1:0][      BankIdWidth-1:0] ch_bank_id;
   logic [NumChannels-1:0][          N_BANKS-1:0] ch_bank_mask;
   logic [NumChannels-1:0][$clog2(BANK_SIZE)-1:0] ch_word_addr;
-  logic [NumChannels-1:0][                  8:0] ch_csr_addr;
+  logic [NumChannels-1:0][                 11:0] ch_csr_addr;
 
   for (genvar ch = 0; ch < NumChannels; ch++) begin : gen_addr_map_ch
     mage_addr_map_ch i_addr_map_ch (
@@ -107,6 +107,27 @@ module mage_axi_arbiter
     ext_bank_wdata = '0;
     reg_req_o      = '0;
 
+    // 1. CSR arbitration: strict ascending channel order (Ch0 .. Ch_{N-1}) so that
+    //    within any wide AXI beat (e.g. 64-bit), lower CSR offsets are ALWAYS committed
+    //    before higher offsets (guaranteeing STATUS.START at the end commits last).
+    //    Cannot starve because axi_to_detailed_mem drains all active lanes of a beat
+    //    before advancing to the next beat.
+    for (int ch_csr = 0; ch_csr < NumChannels; ch_csr++) begin
+      if (ext_req_i[ch_csr] && !ch_addr_err[ch_csr] && ch_is_csr[ch_csr]) begin
+        if (!csr_claimed) begin
+          csr_claimed       = 1'b1;
+          ext_gnt_o[ch_csr] = 1'b1;
+          reg_req_o.valid   = 1'b1;
+          reg_req_o.write   = ext_we_i[ch_csr];
+          reg_req_o.wstrb   = ext_strb_i[ch_csr];
+          reg_req_o.addr    = {20'd0, ch_csr_addr[ch_csr]};
+          reg_req_o.wdata   = ext_wdata_i[ch_csr];
+        end
+      end
+    end
+
+    // 2. SpM & error arbitration: round-robin base pointer across channels to prevent
+    //    starvation under SpM bank conflicts while granting conflict-free lanes in parallel.
     for (int idx = 0; idx < NumChannels; idx++) begin
       ch = (int'(rr_q) + idx) % NumChannels;
 
@@ -114,17 +135,6 @@ module mage_axi_arbiter
         if (ch_addr_err[ch]) begin
           // Invalid address: accept immediately and signal error on response cycle
           ext_gnt_o[ch] = 1'b1;
-        end else if (ch_is_csr[ch]) begin
-          // CSR port is single-port 32-bit (mage_reg_top always has ready = 1'b1)
-          if (!csr_claimed) begin
-            csr_claimed     = 1'b1;
-            ext_gnt_o[ch]   = 1'b1;
-            reg_req_o.valid = 1'b1;
-            reg_req_o.write = ext_we_i[ch];
-            reg_req_o.wstrb = ext_strb_i[ch];
-            reg_req_o.addr  = {23'd0, ch_csr_addr[ch]};
-            reg_req_o.wdata = ext_wdata_i[ch];
-          end
         end else if (ch_is_spm[ch] && spm_allowed) begin
           bid = ch_bank_id[ch];
           if (!bank_claimed[bid]) begin
@@ -141,12 +151,12 @@ module mage_axi_arbiter
     end
   end
 
-  // Rotate round-robin priority only when a conflict actually stalls a pending channel
+  // Rotate round-robin priority only when an SpM bank conflict stalls a pending channel
   always_ff @(posedge clk_i or negedge rst_n_i) begin
     if (!rst_n_i) begin
       rr_q <= '0;
     end else if (NumChannels > 1) begin
-      if ((|(ext_req_i & ~ext_gnt_o)) && (|(ext_req_i & ext_gnt_o))) begin
+      if ((|(ext_req_i & ch_is_spm & ~ext_gnt_o)) && (|(ext_req_i & ch_is_spm & ext_gnt_o))) begin
         rr_q <= (int'(rr_q) == (NumChannels - 1)) ? '0 : (rr_q + PrioWidth'(1));
       end
     end

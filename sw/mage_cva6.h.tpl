@@ -32,6 +32,8 @@ extern "C"
 //                          DAE Mage                          //
 //                                                            //
 ////////////////////////////////////////////////////////////////
+#define MAGE_SHADOW_CTRL_START_ADDR (MAGE_PERIPH_START_ADDRESS + MAGE_SHADOW_CTRL_REG_OFFSET)
+#define MAGE_EXEC_CYCLE_CNT_START_ADDR (MAGE_PERIPH_START_ADDRESS + MAGE_EXEC_CYCLE_CNT_REG_OFFSET)
 #define MAGE_STATUS_START_ADDR (MAGE_PERIPH_START_ADDRESS + MAGE_STATUS_REG_OFFSET)
 #define MAGE_GEN_CFG_START_ADDR (MAGE_PERIPH_START_ADDRESS + MAGE_GEN_CFG_REG_OFFSET)
 #define MAGE_ILB_HWL_START_ADDR (MAGE_PERIPH_START_ADDRESS + MAGE_ILB_HWL_REG_OFFSET)
@@ -68,7 +70,15 @@ acc_hwlp_sel_count = int(m.ceil(n_age_tot/8))
 #define MAGE_BANK(n)          ((volatile uint32_t *)(MAGE_DATA_BASE + ((uintptr_t)(n) * BANK_SIZE_BYTES)))
 
 /* Control registers */
+#define REG_SHADOW_CTRL       (*(volatile uint32_t *)(MAGE_CTRL_BASE + MAGE_SHADOW_CTRL_REG_OFFSET))
+#define REG_EXEC_CYCLE_CNT    (*(volatile uint32_t *)(MAGE_CTRL_BASE + MAGE_EXEC_CYCLE_CNT_REG_OFFSET))
 #define REG_STATUS            (*(volatile uint32_t *)(MAGE_CTRL_BASE + MAGE_STATUS_REG_OFFSET))
+
+/* Contiguous DMA-writable CSR image region: [GEN_CFG (0x08) .. STATUS (N)] */
+#define MAGE_DMA_CSR_BASE_ADDR       (MAGE_PERIPH_START_ADDRESS + MAGE_GEN_CFG_REG_OFFSET)
+#define MAGE_DMA_CSR_NUM_REGS        (((MAGE_STATUS_REG_OFFSET - MAGE_GEN_CFG_REG_OFFSET) / 4U) + 1U)
+#define MAGE_DMA_CSR_SIZE_BYTES      (MAGE_DMA_CSR_NUM_REGS * 4U)
+#define MAGE_DMA_CSR_WORD_IDX(off)   (((off) - MAGE_GEN_CFG_REG_OFFSET) / 4U)
 #define REG_GEN_CFG           (*(volatile uint32_t *)(MAGE_CTRL_BASE + MAGE_GEN_CFG_REG_OFFSET))
 #define REG_ILB_HWL           (*(volatile uint32_t *)(MAGE_CTRL_BASE + MAGE_ILB_HWL_REG_OFFSET))
 #define REG_BLOCK_SIZE        (*(volatile uint32_t *)(MAGE_CTRL_BASE + MAGE_BLOCK_SIZE_REG_OFFSET))

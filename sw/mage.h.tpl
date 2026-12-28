@@ -139,6 +139,49 @@ uint32_t is_mage_finished(void);
 void mage_wait_done(void);
 
 /**
+ * @brief Enables ping-pong shadow CSR mode.
+ *
+ * @param read_active_bank 0 to read inactive shadow bank, 1 to read active bank.
+ */
+void mage_shadow_enable(uint32_t read_active_bank);
+
+/**
+ * @brief Disables ping-pong shadow CSR mode (returns to legacy Bank 0).
+ */
+void mage_shadow_disable(void);
+
+/**
+ * @brief Selects which CSR bank CPU reads observe in shadow mode.
+ *
+ * @param read_active_bank 0 to read inactive shadow bank, 1 to read active bank.
+ */
+void mage_shadow_set_read_bank(uint32_t read_active_bank);
+
+/**
+ * @brief Reads the global SHADOW_CTRL control & status register (offset 0x00).
+ *
+ * @return uint32_t Current SHADOW_CTRL register value.
+ */
+uint32_t mage_shadow_get_ctrl(void);
+
+/**
+ * @brief Acknowledges (pops) one pending shadow stage-completion IRQ.
+ */
+void mage_shadow_irq_ack(void);
+
+/**
+ * @brief Resets the hardware EXEC cycle performance counter to 0.
+ */
+void mage_perf_reset(void);
+
+/**
+ * @brief Reads the cumulative hardware EXEC cycle counter (returns 0 if MAGE_PERF_CNT is disabled).
+ *
+ * @return uint32_t Exact clock cycles spent in pea_pkg::EXEC state since last reset.
+ */
+uint32_t mage_perf_get_exec_cycles(void);
+
+/**
  * @brief Sets the Iteration Interval (II).
  * 
  * @param ii The II to set.

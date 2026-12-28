@@ -48,6 +48,7 @@ sources:
 
     # Configuration, crossbars and FSM
     - hw/mage/fsm.sv
+    - hw/mage/mage_perf_cnt.sv
     - hw/mage/configuration/cfg_regs_out_pea.sv
     - hw/mage/configuration/cfg_regs_pea.sv
     - hw/mage/configuration/cfg_regs_ls_stream_sel.sv

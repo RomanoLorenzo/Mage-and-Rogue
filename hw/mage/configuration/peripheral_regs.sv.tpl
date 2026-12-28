@@ -22,6 +22,14 @@ module peripheral_regs
     //     DAE Configuration      //
     ////////////////////////////////
     input state_t state_i,
+    input logic end_i,
+    input logic fsm_intr_i,
+    output logic mage_intr_o,
+    ////////////////////////////////
+    //    Performance Counter     //
+    ////////////////////////////////
+    input  logic [31:0] perf_exec_cycles_i,
+    output logic        perf_cnt_clear_o,
     ////////////////////////////////
     //   General Configuration    //
     ////////////////////////////////
@@ -63,21 +71,220 @@ module peripheral_regs
     output logic [N-1:0][M-1:0][31:0] reg_pea_constants_o,
     output logic [N-1:0][M-1:0][KMEM_SIZE-1:0][32-1:0] reg_cfg_pea_o
 );
-  mage_hw2reg_t hw2reg;
-  mage_reg2hw_t reg2hw;
+  ////////////////////////////////////////////////////////////////
+  //     Zero-Copy Ping-Pong Shadow CSR Banks & Controller      //
+  ////////////////////////////////////////////////////////////////
+  logic shadow_en_q;
+  logic read_active_bank_q;
+  logic active_bank_q;
+  logic next_pending_q;
+  logic armed_q;
+  logic auto_restart_q;
+  logic done_q;
+  logic [1:0] irq_pending_cnt_q;
 
-  mage_reg_top #(
-      .reg_req_t(reg_req_t),
-      .reg_rsp_t(reg_rsp_t)
-  ) mage_reg_top_i (
-      .clk_i(clk_i),
-      .rst_ni(rst_n_i),
-      .reg_req_i(reg_req_i),
-      .reg_rsp_o(reg_rsp_o),
-      .reg2hw(reg2hw),
-      .hw2reg(hw2reg),
-      .devmode_i(1'b1)
-  );
+  logic is_shadow_ctrl_addr;
+  logic is_exec_cnt_addr;
+  logic is_status_addr;
+  logic is_out_of_range_addr;
+  logic wr_shadow_ctrl_raw;
+  logic wr_shadow_ctrl;
+  logic wr_irq_ack;
+  logic wr_status_start;
+  logic shadow_en_eff;
+
+  assign is_shadow_ctrl_addr  = (reg_req_i.addr[11:0] == 12'(MAGE_SHADOW_CTRL_OFFSET));
+  assign is_exec_cnt_addr     = (reg_req_i.addr[11:0] == 12'(MAGE_EXEC_CYCLE_CNT_OFFSET));
+  assign is_status_addr       = (reg_req_i.addr[11:0] == 12'(MAGE_STATUS_OFFSET));
+  assign is_out_of_range_addr = (reg_req_i.addr[11:0] > 12'(MAGE_STATUS_OFFSET));
+  assign perf_cnt_clear_o     = reg_req_i.valid && reg_req_i.write && is_exec_cnt_addr && (|reg_req_i.wstrb);
+  assign wr_shadow_ctrl_raw   = reg_req_i.valid && reg_req_i.write && is_shadow_ctrl_addr && reg_req_i.wstrb[0];
+  // Pure IRQ_ACK write (wdata[6] == 1) pops 1 pending IRQ without altering SHADOW_EN or READ_ACTIVE_BANK
+  assign wr_irq_ack           = wr_shadow_ctrl_raw && reg_req_i.wdata[6];
+  assign wr_shadow_ctrl       = wr_shadow_ctrl_raw && !reg_req_i.wdata[6];
+  assign wr_status_start      = reg_req_i.valid && reg_req_i.write && is_status_addr && reg_req_i.wstrb[0] && reg_req_i.wdata[0];
+  assign shadow_en_eff        = wr_shadow_ctrl ? reg_req_i.wdata[0] : shadow_en_q;
+
+  // In shadow mode, hold mage_intr_o level-high while any stage completion is unacknowledged
+  // (lossless with CVA6's level-triggered PLIC gateway even when T_stage < T_isr).
+  // In legacy mode (shadow_en_q == 0), preserve the exact 1-cycle DONE pulse.
+  assign mage_intr_o = shadow_en_q ? (|irq_pending_cnt_q) : fsm_intr_i;
+
+  always_ff @(posedge clk_i or negedge rst_n_i) begin
+    if (!rst_n_i) begin
+      shadow_en_q        <= 1'b0;
+      read_active_bank_q <= 1'b0;
+      active_bank_q      <= 1'b0;
+      next_pending_q     <= 1'b0;
+      armed_q            <= 1'b0;
+      auto_restart_q     <= 1'b0;
+      done_q             <= 1'b0;
+      irq_pending_cnt_q  <= 2'd0;
+    end else begin
+      // Consume 1-cycle FSM start pulses
+      if (state_i == IDLE && armed_q) begin
+        armed_q <= 1'b0;
+      end
+      if (state_i == DONE && auto_restart_q) begin
+        auto_restart_q <= 1'b0;
+      end
+
+      // Lossless 2-bit pending stage-completion IRQ counter (active in shadow mode).
+      // Increments on the exact EXEC -> DONE edge so mage_intr_o, DONE, and IRQ_PENDING_CNT
+      // are all updated atomically on the first cycle of DONE.
+      if (wr_shadow_ctrl && !reg_req_i.wdata[0]) begin
+        irq_pending_cnt_q <= 2'd0;
+      end else if (shadow_en_eff) begin
+        unique case ({(state_i == EXEC && end_i), wr_irq_ack && (|irq_pending_cnt_q)})
+          2'b10: begin
+            if (irq_pending_cnt_q != 2'd3) begin
+              irq_pending_cnt_q <= irq_pending_cnt_q + 2'd1;
+            end
+          end
+          2'b01: begin
+            irq_pending_cnt_q <= irq_pending_cnt_q - 2'd1;
+          end
+          default: begin
+            // 2'b00 or 2'b11 (simultaneous DONE + ACK): count unchanged
+            irq_pending_cnt_q <= irq_pending_cnt_q;
+          end
+        endcase
+      end else begin
+        irq_pending_cnt_q <= 2'd0;
+      end
+
+      // 1. SHADOW_CTRL register write (offset 0x00, global non-duplicated)
+      if (wr_shadow_ctrl) begin
+        shadow_en_q        <= reg_req_i.wdata[0];
+        read_active_bank_q <= reg_req_i.wdata[1];
+        if (!reg_req_i.wdata[0]) begin
+          next_pending_q <= 1'b0;
+          if (state_i == IDLE && !armed_q) begin
+            active_bank_q  <= 1'b0;
+            auto_restart_q <= 1'b0;
+          end
+        end
+      end
+
+      // 2. FSM lifecycle, bank swap, and START trigger handling
+      if (state_i == EXEC) begin
+        if (end_i) begin
+          // Transitioning EXEC -> DONE on next cycle:
+          // swap active_bank_q NOW so hwlp/k_controller latch the new bank's ILB/len_p
+          // during the 1-cycle DONE state (where exec == 0).
+          if (shadow_en_eff && (next_pending_q || wr_status_start)) begin
+            active_bank_q  <= ~active_bank_q;
+            next_pending_q <= 1'b0;
+            auto_restart_q <= 1'b1;
+            done_q         <= 1'b0;
+          end else begin
+            auto_restart_q <= 1'b0;
+            done_q         <= 1'b1;
+          end
+        end else if (wr_status_start && shadow_en_eff) begin
+          next_pending_q <= 1'b1;
+        end
+      end else if (state_i == DONE) begin
+        if (!auto_restart_q) begin
+          if (!shadow_en_eff) begin
+            active_bank_q <= 1'b0;
+          end else if (wr_status_start) begin
+            // Corner case: START arrives on exact DONE cycle while stopping
+            active_bank_q <= ~active_bank_q;
+            armed_q       <= 1'b1;
+            done_q        <= 1'b0;
+          end
+        end else if (wr_status_start && shadow_en_eff) begin
+          // Corner case: START arrives on exact DONE auto-restart cycle
+          next_pending_q <= 1'b1;
+        end
+      end else begin
+        // state_i == IDLE
+        if (wr_status_start) begin
+          if (!armed_q) begin
+            if (shadow_en_eff) begin
+              // Bootstrap or resume after stall: swap to newly written shadow bank
+              // and hold IDLE for 1 preload cycle so hwlp/k_controller latch new ILB/len_p
+              active_bank_q <= ~active_bank_q;
+            end
+            armed_q <= 1'b1;
+            done_q  <= 1'b0;
+          end else if (shadow_en_eff) begin
+            // Corner case: START arrives during the 1-cycle armed preload
+            next_pending_q <= 1'b1;
+          end
+        end
+      end
+    end
+  end
+
+  // Two physical CSR banks (Bank 0 and Bank 1) — zero register-to-register copying
+  reg_req_t     [1:0] bank_req;
+  reg_rsp_t     [1:0] bank_rsp;
+  mage_reg2hw_t [1:0] reg2hw_bank;
+  mage_reg2hw_t       reg2hw;
+
+  logic wr_bank;
+  logic rd_bank;
+  logic sel_bank;
+
+  assign wr_bank  = shadow_en_q ? ~active_bank_q : 1'b0;
+  assign rd_bank  = shadow_en_q ? (read_active_bank_q ? active_bank_q : ~active_bank_q) : 1'b0;
+  assign sel_bank = reg_req_i.write ? wr_bank : rd_bank;
+
+  always_comb begin
+    bank_req[0] = '0;
+    bank_req[1] = '0;
+    reg_rsp_o   = '0;
+
+    if (is_shadow_ctrl_addr) begin
+      reg_rsp_o.ready = 1'b1;
+      reg_rsp_o.error = 1'b0;
+      reg_rsp_o.rdata = {
+        23'd0,
+        irq_pending_cnt_q,
+        1'b0,
+        next_pending_q,
+        done_q,
+        (state_i == EXEC),
+        active_bank_q,
+        read_active_bank_q,
+        shadow_en_q
+      };
+    end else if (is_exec_cnt_addr) begin
+      reg_rsp_o.ready = 1'b1;
+      reg_rsp_o.error = 1'b0;
+      reg_rsp_o.rdata = perf_exec_cycles_i;
+    end else if (is_status_addr) begin
+      reg_rsp_o.ready = 1'b1;
+      reg_rsp_o.error = 1'b0;
+      reg_rsp_o.rdata = {30'd0, done_q, (state_i == EXEC) || armed_q};
+    end else if (is_out_of_range_addr) begin
+      reg_rsp_o.ready = 1'b1;
+      reg_rsp_o.error = 1'b1;
+      reg_rsp_o.rdata = 32'd0;
+    end else begin
+      bank_req[sel_bank] = reg_req_i;
+      reg_rsp_o          = bank_rsp[sel_bank];
+    end
+  end
+
+  for (genvar b = 0; b < 2; b++) begin : gen_csr_bank
+    mage_reg_top #(
+        .reg_req_t(reg_req_t),
+        .reg_rsp_t(reg_rsp_t)
+    ) mage_reg_top_i (
+        .clk_i    (clk_i),
+        .rst_ni   (rst_n_i),
+        .reg_req_i(bank_req[b]),
+        .reg_rsp_o(bank_rsp[b]),
+        .reg2hw   (reg2hw_bank[b]),
+        .devmode_i(1'b1)
+    );
+  end
+
+  // Zero-copy combinational 2:1 output mux from the active CSR bank
+  assign reg2hw = active_bank_q ? reg2hw_bank[1] : reg2hw_bank[0];
 
 <%load_age_sel_count = int(m.ceil(((n_age_tot*m.log2(max(n_age_per_stream,4)))*kernel_len)/32))%>
 <%pea_dmem_sel_count = int(m.ceil(((n_age_tot*m.log2(max(n_age_per_stream,4)))*kernel_len)/32))%>
@@ -94,11 +301,7 @@ module peripheral_regs
     ////////////////////////////////
     //           Status           //
     ////////////////////////////////
-    hw2reg.status.done.de = (state_i == DONE || state_i == EXEC) ? 1'b1 : 1'b0;
-    hw2reg.status.done.d = (state_i == DONE) ? 1'b1 : 1'b0;
-    hw2reg.status.start.de = (state_i == DONE) ? 1'b1 : 1'b0;
-    hw2reg.status.start.d = 1'b0;
-    reg_start_o = reg2hw.status.start.q;
+    reg_start_o = (state_i == IDLE) ? armed_q : ((state_i == DONE) ? auto_restart_q : 1'b0);
     reg_block_size_o = {reg2hw.block_size.cpu_xor_mode.q, reg2hw.block_size.bs.q};
     reg_stream_xor_mode_o = reg2hw.stream_xor_mode.q;
 

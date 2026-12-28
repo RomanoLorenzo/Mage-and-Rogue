@@ -1,8 +1,8 @@
 
 +define+TARGET_SYNTHESIS
 +define+TARGET_VERILATOR
-+incdir+/home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/vendor/pulp_platform_axi/include
 +incdir+/home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/vendor/pulp_platform_register_interface/include
++incdir+/home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/vendor/pulp_platform_axi/include
 +incdir+/home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/vendor/pulp_platform_common_cells/include
 /home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/vendor/pulp_platform_common_cells/src/mage_cf_math_pkg.sv
 /home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/hw/mage/packages/agu_pkg.sv
@@ -33,6 +33,7 @@
 /home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/hw/mage/access/age_unit.sv
 /home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/hw/mage/access/age.sv
 /home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/hw/mage/fsm.sv
+/home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/hw/mage/mage_perf_cnt.sv
 /home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/hw/mage/configuration/cfg_regs_out_pea.sv
 /home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/hw/mage/configuration/cfg_regs_pea.sv
 /home/lorenzo_administrator/VLSILAB_Intern/projects/cva6_and_mage/ips/Mage-and-Rogue/hw/mage/configuration/cfg_regs_ls_stream_sel.sv

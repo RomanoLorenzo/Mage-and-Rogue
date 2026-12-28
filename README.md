@@ -37,6 +37,12 @@ It is in charge of computing addresses to access the internal multi-bank scratch
 - **Generalized Memory Partitioning (GMP):**  
   Within the internal scratchpad memory (SpM), arrays are mapped across multiple banks using the GMP scheme, which distributes data blocks in a way that minimizes access conflicts and maximizes memory bandwidth.
 
+### 5. Zero-Copy Ping-Pong Shadow CSRs & Optional Performance Counter
+- **Zero-Copy Shadow CSR Banks (`SHADOW_CTRL` @ `0x00`, `STATUS` @ last offset):**  
+  `peripheral_regs` instantiates two physical `mage_reg_top` banks selected via a combinational 2:1 mux (`ACTIVE_BANK`) with zero register-to-register copying. When `SHADOW_CTRL.SHADOW_EN = 1`, DMA/CPU writes target the inactive bank (`~ACTIVE_BANK`) while Mage executes from `ACTIVE_BANK`; writing `STATUS.START = 1` at the end of a contiguous 64-bit DMA burst (`[GEN_CFG (0x08) .. STATUS]`) arms an automatic 1-cycle `DONE` bank swap and emits a lossless level-triggered stage-completion interrupt (acknowledged via `SHADOW_CTRL.IRQ_ACK`).
+- **Optional `EXEC` Cycle Performance Counter (`EXEC_CYCLE_CNT` @ `0x04`, `hw/mage/mage_perf_cnt.sv`):**  
+  Conditionally instantiated inside `mage_top` under `` `ifdef MAGE_PERF_CNT `` (enabled by default in Verilator simulation via `MAGE_PERF_CNT=1`, omitted in ASIC synthesis with zero area overhead). Counts exact clock cycles spent in `pea_pkg::EXEC`; writing any value to `EXEC_CYCLE_CNT` resets the counter to `0`, and when `MAGE_PERF_CNT` is undefined reads return `0`.
+
 
 ## Repository Structure
 
@@ -54,8 +60,8 @@ However, they have been modified to prevent warnings and errors with Verilator v
 From the `./` root directory, run:
 - `make mage-gen`: Generate the Mage RTL and software headers for the configuration specified by `MAGE_CFG_HJSON` (e.g. `make mage-gen MAGE_CFG_HJSON=config/dae/cfg_ntt_4u_3stream.hjson`). This also records the active configuration into `sw/mage.h` (`// MAGE_CFG_HJSON = ...` and `#define MAGE_CFG_HJSON ...`).
 - `make flist`: Generate `Flist.mage` for local Verilator compilation from the `Bender.yml` file.
-- `make vericheck-lite`: Lint-check all generated SystemVerilog files with Verilator (`verilator_lint.log`). Note: the `waivers.vlt` file is intentionally left empty to report all warnings.
-- `make vericheck`: Compile and run the standalone 64-bit native AXI4 Verilator BFM testbench (`tb_mage_axi64_top`, verifying unified CSR+SpM routing, 1.00 beat/cycle burst throughput, conflict arbitration, dual-CSR beats, `EXEC` backpressure, and `SLVERR`).
+- `make vericheck-lite`: Lint-check all generated SystemVerilog files with Verilator (`verilator_lint.log`). Supports `MAGE_PERF_CNT=1|0` (default `1`). Note: the `waivers.vlt` file is intentionally left empty to report all warnings.
+- `make vericheck`: Compile and run the standalone 64-bit native AXI4 Verilator BFM testbench (`tb_mage_axi64_top`, verifying unified CSR+SpM routing, 1.00 beat/cycle burst throughput, conflict arbitration, dual-CSR beats, `EXEC` backpressure, `SLVERR`, ping-pong shadow CSR pipelining, and `EXEC_CYCLE_CNT`). Supports `MAGE_PERF_CNT=1|0` (default `1`).
 - `make clean-repo`: Remove build and synthesis directories as well as untracked, git-ignored files.
 
 ### Integration into the CVA6-based SoC
@@ -73,6 +79,7 @@ Neither of these actions needs to be performed manually:
 | Commit hash | Area [1] | Notes |
 | -------- | ------- | ------- |
 | `4360f3b` | $280275.422000$ | Legacy dual AXI-OBI/reg bridges (2U NTT config, Nangate45, $F_{\max}=169.78\text{ MHz}$) |
-| Current | $271647.710000$ | Unified native multi-channel AXI4 (`mage_axi_to_detailed_mem`, 2U NTT config, Nangate45, $F_{\max}=171.53\text{ MHz}$) |
+| `28f4c2e` | $271647.710000$ | Unified native multi-channel AXI4 (`mage_axi_to_detailed_mem`, 2U NTT config, Nangate45, $F_{\max}=171.53\text{ MHz}$) |
+| Current | $295952.930000$ | Implemented shadow registers ($F_{\max} = 72.20\text{ MHz}$) |
 
-[1] Chip area for top module '\mage_axi_wrapper'
+[1] Chip area for top module '\mage_axi_wrapper' expressed in $\mu m^{2}$ for 2U configuration.

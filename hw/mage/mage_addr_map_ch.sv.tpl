@@ -20,7 +20,7 @@ module mage_addr_map_ch
     output logic [($clog2(N_BANKS) > 0 ? $clog2(N_BANKS) : 1)-1:0] bank_id_o,
     output logic [   N_BANKS-1:0]                        bank_mask_o,
     output logic [$clog2(BANK_SIZE)-1:0]                 bank_word_addr_o,
-    output logic [           8:0]                        csr_addr_o
+    output logic [          11:0]                        csr_addr_o
 );
 
 <%
@@ -132,6 +132,6 @@ bank_id_width = max(int(m.ceil(m.log2(n_age_tot))), 1)
   assign bank_id_o        = decoded_bank_id;
   assign bank_mask_o      = in_spm_region ? active_banks : '0;
   assign bank_word_addr_o = addr_to_bank;
-  assign csr_addr_o       = addr_i[8:0];
+  assign csr_addr_o       = addr_i[11:0];
 
 endmodule : mage_addr_map_ch

@@ -35,6 +35,9 @@ module mage_top
 );
 
   logic reg_start;
+  logic fsm_intr;
+  logic [31:0] perf_exec_cycles;
+  logic perf_cnt_clear;
   logic [N_STREAMS-1:0] reg_stream_xor_mode;
   assign reg_stream_xor_mode_o = reg_stream_xor_mode;
   ////////////////////////////////////////////////////////////////
@@ -121,6 +124,11 @@ module mage_top
       .reg_req_i(reg_req_i),
       .reg_rsp_o(reg_rsp_o),
       .state_i(state),
+      .end_i(end_lp),
+      .fsm_intr_i(fsm_intr),
+      .mage_intr_o(mage_intr_o),
+      .perf_exec_cycles_i(perf_exec_cycles),
+      .perf_cnt_clear_o(perf_cnt_clear),
       .reg_start_o(reg_start),
       .reg_block_size_o(reg_block_size_o),
       ////////////////////////////////////////////////////////////////
@@ -198,10 +206,31 @@ module mage_top
       .rst_n_i(rst_n_i),
       .start_i(reg_start),
       .end_i(end_lp),
-      .intr_o(mage_intr_o),
+      .intr_o(fsm_intr),
       .state_o(state)
   );
   assign state_o = state;
+
+  ////////////////////////////////////////////////////////////////
+  //           Optional Hardware Performance Counter            //
+  ////////////////////////////////////////////////////////////////
+`ifdef MAGE_PERF_CNT
+  mage_perf_cnt #(
+      .CNT_WIDTH(32)
+  ) mage_perf_cnt_inst (
+      .clk_i        (clk_i),
+      .rst_n_i      (rst_n_i),
+      .state_i      (state),
+      .clear_i      (perf_cnt_clear),
+      .exec_cycles_o(perf_exec_cycles)
+  );
+`else
+  /* verilator lint_off UNUSED */
+  logic unused_perf_cnt_clear;
+  assign unused_perf_cnt_clear = perf_cnt_clear;
+  /* verilator lint_on UNUSED */
+  assign perf_exec_cycles = 32'd0;
+`endif
 
   ////////////////////////////////////////////////////////////////
   //              Processing Element Array (PEA)                //

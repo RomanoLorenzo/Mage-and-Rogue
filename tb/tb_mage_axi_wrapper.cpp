@@ -17,6 +17,8 @@
 
 static constexpr uint32_t MAGE_SPM_BASE            = 0xF0000000U;
 static constexpr uint32_t MAGE_CSR_BASE            = 0xF0100000U;
+static constexpr uint32_t REG_SHADOW_CTRL_ADDR     = MAGE_CSR_BASE + MAGE_SHADOW_CTRL_REG_OFFSET;
+static constexpr uint32_t REG_EXEC_CYCLE_CNT_ADDR  = MAGE_CSR_BASE + MAGE_EXEC_CYCLE_CNT_REG_OFFSET;
 static constexpr uint32_t REG_STATUS_ADDR          = MAGE_CSR_BASE + MAGE_STATUS_REG_OFFSET;
 static constexpr uint32_t REG_GEN_CFG_ADDR         = MAGE_CSR_BASE + MAGE_GEN_CFG_REG_OFFSET;
 static constexpr uint32_t REG_ILB_HWL_ADDR         = MAGE_CSR_BASE + MAGE_ILB_HWL_REG_OFFSET;
@@ -26,14 +28,20 @@ static constexpr uint32_t REG_INC_HWL_ADDR         = MAGE_CSR_BASE + MAGE_INC_HW
 static constexpr uint32_t REG_STREAM_XOR_MODE_ADDR = MAGE_CSR_BASE + MAGE_STREAM_XOR_MODE_REG_OFFSET;
 static constexpr uint32_t REG_ACC_HWLP_SEL_0_ADDR  = MAGE_CSR_BASE + MAGE_ACC_HWLP_SEL_0_REG_OFFSET;
 static constexpr uint32_t REG_CFG_AGE_0_ADDR       = MAGE_CSR_BASE + MAGE_CFG_MAGE_AGE_0_REG_OFFSET;
+static constexpr uint32_t DMA_CSR_BASE_ADDR        = MAGE_CSR_BASE + MAGE_GEN_CFG_REG_OFFSET;
+static constexpr size_t   DMA_CSR_NUM_WORDS        = ((MAGE_STATUS_REG_OFFSET - MAGE_GEN_CFG_REG_OFFSET) / 4U) + 1U;
 
 struct AxiBfm {
     Vtb_mage_axi64_top* top;
     uint64_t cycle_count = 0;
+    std::vector<uint64_t> intr_cycles;
 
     void step() {
         top->clk_i = 0;
         top->eval();
+        if (top->mage_intr_o) {
+            intr_cycles.push_back(cycle_count);
+        }
         top->clk_i = 1;
         top->eval();
         ++cycle_count;
@@ -48,13 +56,15 @@ struct AxiBfm {
         top->r_ready_i  = 1;
         for (int i = 0; i < cycles; ++i) step();
         top->rst_ni = 1;
+        intr_cycles.clear();
         step();
     }
 
     // Performs a 64-bit (or narrow 32-bit) AXI4 write burst and returns:
     // {total_w_phase_cycles, last_b_resp}
     std::pair<uint64_t, uint8_t> write_burst(uint32_t addr, const std::vector<uint64_t>& data,
-                                             uint8_t size = 3, uint8_t first_strb = 0xFF) {
+                                             uint8_t size = 3, uint8_t first_strb = 0xFF,
+                                             uint8_t last_strb = 0xFF) {
         size_t n = data.size();
         top->aw_valid_i = 1;
         top->aw_addr_i  = addr;
@@ -83,6 +93,9 @@ struct AxiBfm {
             // Observe pre-edge handshakes combinatorially
             top->clk_i = 0;
             top->eval();
+            if (top->mage_intr_o) {
+                intr_cycles.push_back(cycle_count);
+            }
 
             if (!w_started && top->w_valid_i) {
                 w_started = true;
@@ -114,7 +127,7 @@ struct AxiBfm {
                     top->w_last_i  = 0;
                 } else {
                     top->w_data_i = data[w_idx];
-                    top->w_strb_i = 0xFF;
+                    top->w_strb_i = (w_idx == n - 1) ? last_strb : 0xFF;
                     top->w_last_i = (w_idx == n - 1) ? 1 : 0;
                 }
             }
@@ -124,6 +137,44 @@ struct AxiBfm {
             std::exit(EXIT_FAILURE);
         }
         return {w_end_cycle - w_start_cycle, resp};
+    }
+
+    // Packs a contiguous 32-bit CSR image starting at DMA_CSR_BASE_ADDR (supports both 64b-aligned
+    // and 32b-unaligned starts, matching PULP iDMA) and transfers it in a single 64-bit AXI4 INCR burst.
+    void write_csr_image_64b(const std::vector<uint32_t>& words) {
+        if (words.empty()) return;
+        std::vector<uint64_t> beats;
+        size_t idx = 0;
+        uint8_t first_strb = 0xFF;
+        uint8_t last_strb  = 0xFF;
+        if ((DMA_CSR_BASE_ADDR & 0x4U) != 0U) {
+            // Unaligned start: lane 1 (upper 32b) holds words[0], lane 0 masked off
+            first_strb = 0xF0;
+            beats.push_back(uint64_t(words[idx++]) << 32);
+            if (idx >= words.size()) {
+                last_strb = 0xF0;
+            }
+        }
+        while (idx < words.size()) {
+            uint64_t lo = words[idx++];
+            uint64_t hi = 0;
+            if (idx < words.size()) {
+                hi = words[idx++];
+                last_strb = 0xFF;
+            } else {
+                last_strb = 0x0F;
+            }
+            beats.push_back((hi << 32) | lo);
+        }
+        if (beats.size() == 1 && (DMA_CSR_BASE_ADDR & 0x4U) == 0U) {
+            first_strb = last_strb;
+        }
+        auto [cyc, resp] = write_burst(DMA_CSR_BASE_ADDR, beats, 3, first_strb, last_strb);
+        (void)cyc;
+        if (resp != 0) {
+            std::cerr << "[FAIL] write_csr_image_64b returned error resp=" << int(resp) << std::endl;
+            std::exit(EXIT_FAILURE);
+        }
     }
 
     // Performs a 64-bit (or narrow 32-bit) AXI4 read burst and returns:
@@ -150,6 +201,9 @@ struct AxiBfm {
         while (out.size() < n && guard++ < 5000) {
             top->clk_i = 0;
             top->eval();
+            if (top->mage_intr_o) {
+                intr_cycles.push_back(cycle_count);
+            }
 
             bool ar_hs = top->ar_valid_i && top->ar_ready_o;
             bool r_hs  = top->r_valid_o  && top->r_ready_i;
@@ -300,11 +354,11 @@ int main(int argc, char** argv) {
     std::cout << "[PASS] Linear bank-conflict arbitration & backpressure verified (W="
               << lw_cyc << " cyc, R=" << lr_cyc << " cyc for " << LIN_LEN << " 64b beats)" << std::endl;
 
-    // 5. Dual-CSR 64-bit Beat (0xF010_0008: REG_ILB_HWL + REG_BLOCK_SIZE)
-    const uint64_t dual_csr_val = (0x00000007ULL << 32) | 0x01020304ULL;
-    auto [dw_cyc, dw_resp] = bfm.write_burst(REG_ILB_HWL_ADDR, {dual_csr_val}, 3, 0xFF);
+    // 5. Dual-CSR 64-bit Beat (0xF010_0010: REG_BLOCK_SIZE + REG_FLB_HWL)
+    const uint64_t dual_csr_val = (0x01020304ULL << 32) | 0x00000007ULL;
+    auto [dw_cyc, dw_resp] = bfm.write_burst(REG_BLOCK_SIZE_ADDR, {dual_csr_val}, 3, 0xFF);
     std::vector<uint64_t> dr_out;
-    auto [dr_cyc, dr_resp] = bfm.read_burst(REG_ILB_HWL_ADDR, 1, dr_out, 3);
+    auto [dr_cyc, dr_resp] = bfm.read_burst(REG_BLOCK_SIZE_ADDR, 1, dr_out, 3);
     if (dw_resp != 0 || dr_resp != 0 || dr_out[0] != dual_csr_val) {
         std::cerr << "[FAIL] Dual-CSR 64b beat mismatch: got 0x" << std::hex << dr_out[0] << std::dec << std::endl;
         return EXIT_FAILURE;
@@ -340,6 +394,210 @@ int main(int argc, char** argv) {
     }
     std::cout << "[PASS] EXEC-state SpM backpressure verified (blocked for " << exec_latency
               << " cyc while CSR readable; clean data after DONE)" << std::endl;
+
+    // 7. Shadow CSR Bank Isolation & READ_ACTIVE_BANK Toggle
+    auto word_idx = [](uint32_t reg_off) -> size_t {
+        return static_cast<size_t>((reg_off - MAGE_GEN_CFG_REG_OFFSET) / 4U);
+    };
+    bfm.write32(REG_SHADOW_CTRL_ADDR, 0x0U); // Legacy mode -> Bank 0
+    bfm.write32(REG_ILB_HWL_ADDR, 0x11223344U);
+    bfm.write32(REG_FLB_HWL_ADDR, 0x00000010U);
+
+    // Enable shadow mode (SHADOW_EN=1, READ_ACTIVE_BANK=0 -> reads & writes target Bank 1)
+    bfm.write32(REG_SHADOW_CTRL_ADDR, (1U << MAGE_SHADOW_CTRL_SHADOW_EN_BIT));
+    bfm.write32(REG_ILB_HWL_ADDR, 0xAABBCCDDU);
+    bfm.write32(REG_FLB_HWL_ADDR, 0x00000020U);
+
+    uint32_t ilb_shadow = bfm.read32(REG_ILB_HWL_ADDR);
+    uint32_t flb_shadow = bfm.read32(REG_FLB_HWL_ADDR);
+    // Switch read mux to active bank (Bank 0)
+    bfm.write32(REG_SHADOW_CTRL_ADDR,
+                (1U << MAGE_SHADOW_CTRL_SHADOW_EN_BIT) | (1U << MAGE_SHADOW_CTRL_READ_ACTIVE_BANK_BIT));
+    uint32_t ilb_active = bfm.read32(REG_ILB_HWL_ADDR);
+    uint32_t flb_active = bfm.read32(REG_FLB_HWL_ADDR);
+    uint32_t sctrl_val  = bfm.read32(REG_SHADOW_CTRL_ADDR);
+
+    if (ilb_shadow != 0xAABBCCDDU || flb_shadow != 0x00000020U ||
+        ilb_active != 0x11223344U || flb_active != 0x00000010U ||
+        ((sctrl_val >> MAGE_SHADOW_CTRL_ACTIVE_BANK_BIT) & 1U) != 0U) {
+        std::cerr << "[FAIL] Shadow bank isolation mismatch: shadow=(" << std::hex << ilb_shadow << "," << flb_shadow
+                  << ") active=(" << ilb_active << "," << flb_active << ") ctrl=0x" << sctrl_val << std::dec << std::endl;
+        return EXIT_FAILURE;
+    }
+    std::cout << "[PASS] Shadow CSR bank isolation & READ_ACTIVE_BANK verified" << std::endl;
+
+    // 8. Full-Image 64-bit DMA Burst Pipelining + Overlap + 1-Cycle DONE Turnaround
+    auto build_stage_image = [&](uint32_t ilb, uint32_t flb, bool start_flag) {
+        std::vector<uint32_t> img(DMA_CSR_NUM_WORDS, 0U);
+        img[word_idx(MAGE_GEN_CFG_REG_OFFSET)]        = (1U << 18) | 1U; // II=1
+        img[word_idx(MAGE_ILB_HWL_REG_OFFSET)]        = ilb;
+        img[word_idx(MAGE_BLOCK_SIZE_REG_OFFSET)]     = 0x0U;
+        img[word_idx(MAGE_FLB_HWL_REG_OFFSET)]        = flb;
+        img[word_idx(MAGE_INC_HWL_REG_OFFSET)]        = 0x01010101U;
+        img[word_idx(MAGE_ACC_HWLP_SEL_0_REG_OFFSET)] = 0x00000000U;
+        img[word_idx(MAGE_CFG_MAGE_AGE_0_REG_OFFSET)] = (1U << 31) | (1U << 13) | (2U << 7) | (4U << 4);
+        img[word_idx(MAGE_STATUS_REG_OFFSET)]         = start_flag ? (1U << MAGE_STATUS_START_BIT) : 0U;
+        return img;
+    };
+
+    bfm.write32(REG_SHADOW_CTRL_ADDR, (1U << MAGE_SHADOW_CTRL_SHADOW_EN_BIT));
+    bfm.write32(REG_EXEC_CYCLE_CNT_ADDR, 0U); // Clear hardware EXEC cycle counter before Test 8
+    uint32_t cnt_after_clr = bfm.read32(REG_EXEC_CYCLE_CNT_ADDR);
+    if (cnt_after_clr != 0U) {
+        std::cerr << "[FAIL] EXEC_CYCLE_CNT did not clear to 0 (got " << cnt_after_clr << ")" << std::endl;
+        return EXIT_FAILURE;
+    }
+    bfm.intr_cycles.clear();
+
+    // Stage 0: ILB=0, FLB=0xFF (256 iterations -> ~262 cycles) written into Bank 1 via 64b DMA burst
+    auto stage0_img = build_stage_image(0x00000000U, 0x000000FFU, true);
+    // Stage 1: ILB=0x80, FLB=0xBF (64 iterations -> ~70 cycles; proves hwlp preloads non-zero ILB during DONE!)
+    auto stage1_img = build_stage_image(0x00000080U, 0x000000BFU, true);
+
+    bfm.write_csr_image_64b(stage0_img);
+    uint32_t ctrl_after_s0 = bfm.read32(REG_SHADOW_CTRL_ADDR);
+    if (((ctrl_after_s0 >> MAGE_SHADOW_CTRL_ACTIVE_BANK_BIT) & 1U) != 1U ||
+        ((ctrl_after_s0 >> MAGE_SHADOW_CTRL_BUSY_BIT) & 1U) != 1U ||
+        ((ctrl_after_s0 >> MAGE_SHADOW_CTRL_NEXT_PENDING_BIT) & 1U) != 0U) {
+        std::cerr << "[FAIL] Stage 0 bootstrap failed: SHADOW_CTRL=0x" << std::hex << ctrl_after_s0 << std::dec << std::endl;
+        return EXIT_FAILURE;
+    }
+
+    // Immediately stream Stage 1 into Bank 0 while Stage 0 is actively executing on Bank 1!
+    bfm.write_csr_image_64b(stage1_img);
+    uint32_t ctrl_after_s1 = bfm.read32(REG_SHADOW_CTRL_ADDR);
+    if (((ctrl_after_s1 >> MAGE_SHADOW_CTRL_ACTIVE_BANK_BIT) & 1U) != 1U ||
+        ((ctrl_after_s1 >> MAGE_SHADOW_CTRL_BUSY_BIT) & 1U) != 1U ||
+        ((ctrl_after_s1 >> MAGE_SHADOW_CTRL_NEXT_PENDING_BIT) & 1U) != 1U) {
+        std::cerr << "[FAIL] Stage 1 shadow arming failed: SHADOW_CTRL=0x" << std::hex << ctrl_after_s1 << std::dec << std::endl;
+        return EXIT_FAILURE;
+    }
+
+    // Wait for Stage 0 to finish (mage_intr_o rises and stays high due to level-triggered shadow IRQ counter!)
+    int wait_guard = 0;
+    while (wait_guard++ < 2000 && !top->mage_intr_o) {
+        bfm.step();
+    }
+    uint64_t s0_done_cyc = bfm.cycle_count;
+    if (!top->mage_intr_o) {
+        std::cerr << "[FAIL] Stage 0 did not assert mage_intr_o" << std::endl;
+        return EXIT_FAILURE;
+    }
+    // Intentionally do NOT ACK Stage 0 yet — let Stage 1 also complete so IRQ_PENDING_CNT reaches 2!
+    wait_guard = 0;
+    uint32_t ctrl_done_s1 = 0;
+    uint64_t s1_done_cyc  = 0;
+    while (wait_guard++ < 2000) {
+        bfm.step();
+        ctrl_done_s1 = bfm.read32(REG_SHADOW_CTRL_ADDR);
+        if (((ctrl_done_s1 >> MAGE_SHADOW_CTRL_BUSY_BIT) & 1U) == 0U &&
+            ((ctrl_done_s1 >> MAGE_SHADOW_CTRL_DONE_BIT) & 1U) == 1U) {
+            s1_done_cyc = bfm.cycle_count;
+            break;
+        }
+    }
+    uint32_t irq_cnt_2 = (ctrl_done_s1 >> MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_OFFSET) & MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_MASK;
+    uint64_t s1_duration = s1_done_cyc - s0_done_cyc;
+    // Stage 1 has 64 iterations (ILB=0x80..FLB=0xBF) with II=1 (~135 cyc; vs ~390 cyc if stale ILB=0)
+    if (irq_cnt_2 != 2U || !top->mage_intr_o ||
+        ((ctrl_done_s1 >> MAGE_SHADOW_CTRL_ACTIVE_BANK_BIT) & 1U) != 0U ||
+        ((ctrl_done_s1 >> MAGE_SHADOW_CTRL_NEXT_PENDING_BIT) & 1U) != 0U ||
+        s1_duration > 210U || s1_duration < 120U) {
+        std::cerr << "[FAIL] Stage 1 auto-swap/IRQ counter check failed: SHADOW_CTRL=0x" << std::hex << ctrl_done_s1
+                  << std::dec << " irq_cnt=" << irq_cnt_2 << " s1_duration=" << s1_duration << " cyc" << std::endl;
+        return EXIT_FAILURE;
+    }
+    // Pop 1st IRQ -> count drops 2 -> 1, mage_intr_o MUST stay high and SHADOW_EN MUST remain 1!
+    bfm.write32(REG_SHADOW_CTRL_ADDR, (1U << MAGE_SHADOW_CTRL_IRQ_ACK_BIT));
+    uint32_t ctrl_ack1 = bfm.read32(REG_SHADOW_CTRL_ADDR);
+    uint32_t irq_cnt_1 = (ctrl_ack1 >> MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_OFFSET) & MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_MASK;
+    if (irq_cnt_1 != 1U || !top->mage_intr_o || ((ctrl_ack1 >> MAGE_SHADOW_CTRL_SHADOW_EN_BIT) & 1U) != 1U) {
+        std::cerr << "[FAIL] 1st IRQ_ACK failed: SHADOW_CTRL=0x" << std::hex << ctrl_ack1 << std::dec << std::endl;
+        return EXIT_FAILURE;
+    }
+    // Pop 2nd IRQ -> count drops 1 -> 0, mage_intr_o MUST drop to 0!
+    bfm.write32(REG_SHADOW_CTRL_ADDR, (1U << MAGE_SHADOW_CTRL_IRQ_ACK_BIT));
+    uint32_t ctrl_ack2 = bfm.read32(REG_SHADOW_CTRL_ADDR);
+    uint32_t irq_cnt_0 = (ctrl_ack2 >> MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_OFFSET) & MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_MASK;
+    if (irq_cnt_0 != 0U || top->mage_intr_o) {
+        std::cerr << "[FAIL] 2nd IRQ_ACK failed: SHADOW_CTRL=0x" << std::hex << ctrl_ack2 << std::dec << std::endl;
+        return EXIT_FAILURE;
+    }
+    std::cout << "[PASS] 64-bit DMA full-image shadow pipelining, 1-cycle DONE turnaround & lossless IRQ counter verified"
+              << " (IRQ_CNT 2->1->0, Stage 1 = " << s1_duration << " cyc with non-zero ILB)" << std::endl;
+
+    // 8b. Verify hardware EXEC_CYCLE_CNT measured Stage 0 (~520 cyc) + Stage 1 (~135 cyc) cleanly
+    uint32_t exec_cnt_s01 = bfm.read32(REG_EXEC_CYCLE_CNT_ADDR);
+    if (exec_cnt_s01 < 600U || exec_cnt_s01 > 750U) {
+        std::cerr << "[FAIL] EXEC_CYCLE_CNT out of expected range [600..750] for Stage 0+1: got "
+                  << exec_cnt_s01 << std::endl;
+        return EXIT_FAILURE;
+    }
+    bfm.write32(REG_EXEC_CYCLE_CNT_ADDR, 0U);
+    if (bfm.read32(REG_EXEC_CYCLE_CNT_ADDR) != 0U) {
+        std::cerr << "[FAIL] EXEC_CYCLE_CNT failed to clear after Test 8" << std::endl;
+        return EXIT_FAILURE;
+    }
+    std::cout << "[PASS] Hardware EXEC_CYCLE_CNT verified (Stage 0+1 EXEC = " << exec_cnt_s01
+              << " cyc; clean clear-on-write)" << std::endl;
+
+    // 9. Stall & Resume When Shadow Bank Is Not Yet Armed
+    auto stageA_img = build_stage_image(0x00000000U, 0x0000007FU, true);  // 128 iters -> swaps 0 -> 1
+    auto stageB_unarmed = build_stage_image(0x00000040U, 0x0000005FU, false); // 32 iters, STATUS=0!
+    bfm.write_csr_image_64b(stageA_img);
+    bfm.write_csr_image_64b(stageB_unarmed);
+
+    // Wait for Stage A to finish; Mage MUST stall in IDLE without flipping ACTIVE_BANK
+    wait_guard = 0;
+    while (wait_guard++ < 1000 && !top->mage_intr_o) {
+        bfm.step();
+    }
+    for (int k = 0; k < 5; ++k) bfm.step();
+    uint32_t ctrl_stalled = bfm.read32(REG_SHADOW_CTRL_ADDR);
+    uint32_t stall_irq_cnt = (ctrl_stalled >> MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_OFFSET) & MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_MASK;
+    if (!top->mage_intr_o || stall_irq_cnt != 1U ||
+        ((ctrl_stalled >> MAGE_SHADOW_CTRL_ACTIVE_BANK_BIT) & 1U) != 1U ||
+        ((ctrl_stalled >> MAGE_SHADOW_CTRL_BUSY_BIT) & 1U) != 0U ||
+        ((ctrl_stalled >> MAGE_SHADOW_CTRL_DONE_BIT) & 1U) != 1U ||
+        ((ctrl_stalled >> MAGE_SHADOW_CTRL_NEXT_PENDING_BIT) & 1U) != 0U) {
+        std::cerr << "[FAIL] Stall state mismatch: irq_cnt=" << stall_irq_cnt
+                  << " SHADOW_CTRL=0x" << std::hex << ctrl_stalled << std::dec << std::endl;
+        return EXIT_FAILURE;
+    }
+    bfm.write32(REG_SHADOW_CTRL_ADDR, (1U << MAGE_SHADOW_CTRL_IRQ_ACK_BIT));
+
+    // Now write STATUS.START = 1 to resume Stage B from Bank 0!
+    uint64_t resume_start = bfm.cycle_count;
+    bfm.write32(REG_STATUS_ADDR, (1U << MAGE_STATUS_START_BIT));
+    wait_guard = 0;
+    while (wait_guard++ < 1000 && !top->mage_intr_o) {
+        bfm.step();
+    }
+    uint64_t sB_duration = bfm.cycle_count - resume_start;
+    bfm.step();
+    uint32_t ctrl_resumed = bfm.read32(REG_SHADOW_CTRL_ADDR);
+    uint32_t res_irq_cnt = (ctrl_resumed >> MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_OFFSET) & MAGE_SHADOW_CTRL_IRQ_PENDING_CNT_MASK;
+    // 32 iters @ II=1 -> ~70 cyc (vs ~200 cyc if stale ILB=0 were used)
+    if (!top->mage_intr_o || res_irq_cnt != 1U ||
+        ((ctrl_resumed >> MAGE_SHADOW_CTRL_ACTIVE_BANK_BIT) & 1U) != 0U ||
+        ((ctrl_resumed >> MAGE_SHADOW_CTRL_BUSY_BIT) & 1U) != 0U ||
+        ((ctrl_resumed >> MAGE_SHADOW_CTRL_DONE_BIT) & 1U) != 1U ||
+        sB_duration > 110U || sB_duration < 60U) {
+        std::cerr << "[FAIL] Stall-resume failed: irq_cnt=" << res_irq_cnt
+                  << " sB_duration=" << sB_duration << " SHADOW_CTRL=0x" << std::hex << ctrl_resumed << std::dec << std::endl;
+        return EXIT_FAILURE;
+    }
+    // Disable shadow mode and verify clean return to Bank 0 and mage_intr_o == 0
+    bfm.write32(REG_SHADOW_CTRL_ADDR, 0x0U);
+    uint32_t ctrl_legacy = bfm.read32(REG_SHADOW_CTRL_ADDR);
+    if (top->mage_intr_o ||
+        ((ctrl_legacy >> MAGE_SHADOW_CTRL_SHADOW_EN_BIT) & 1U) != 0U ||
+        ((ctrl_legacy >> MAGE_SHADOW_CTRL_ACTIVE_BANK_BIT) & 1U) != 0U) {
+        std::cerr << "[FAIL] Clean return to legacy mode failed: SHADOW_CTRL=0x" << std::hex << ctrl_legacy << std::dec << std::endl;
+        return EXIT_FAILURE;
+    }
+    std::cout << "[PASS] Shadow stall-and-resume verified (stalled cleanly, resumed Stage B in "
+              << sB_duration << " cyc with non-zero ILB)" << std::endl;
 
     top->final();
     return EXIT_SUCCESS;

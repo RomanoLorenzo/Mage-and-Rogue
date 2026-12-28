@@ -105,6 +105,49 @@ void mage_wait_done(void){
   asm volatile("fence rw, rw" ::: "memory");
 }
 
+void mage_shadow_enable(uint32_t read_active_bank){
+  volatile uint32_t *ctrl = (volatile uint32_t *)(MAGE_SHADOW_CTRL_START_ADDR);
+  uint32_t val = (1U << MAGE_SHADOW_CTRL_SHADOW_EN_BIT) |
+                 ((read_active_bank & 1U) << MAGE_SHADOW_CTRL_READ_ACTIVE_BANK_BIT);
+  *ctrl = val;
+  asm volatile("fence rw, rw" ::: "memory");
+}
+
+void mage_shadow_disable(void){
+  volatile uint32_t *ctrl = (volatile uint32_t *)(MAGE_SHADOW_CTRL_START_ADDR);
+  *ctrl = 0U;
+  asm volatile("fence rw, rw" ::: "memory");
+}
+
+void mage_shadow_set_read_bank(uint32_t read_active_bank){
+  volatile uint32_t *ctrl = (volatile uint32_t *)(MAGE_SHADOW_CTRL_START_ADDR);
+  uint32_t val = *ctrl & ~(1U << MAGE_SHADOW_CTRL_READ_ACTIVE_BANK_BIT);
+  val |= ((read_active_bank & 1U) << MAGE_SHADOW_CTRL_READ_ACTIVE_BANK_BIT);
+  *ctrl = val;
+  asm volatile("fence rw, rw" ::: "memory");
+}
+
+uint32_t mage_shadow_get_ctrl(void){
+  volatile uint32_t *ctrl = (volatile uint32_t *)(MAGE_SHADOW_CTRL_START_ADDR);
+  return *ctrl;
+}
+
+void mage_shadow_irq_ack(void){
+  volatile uint32_t *ctrl = (volatile uint32_t *)(MAGE_SHADOW_CTRL_START_ADDR);
+  *ctrl = (1U << MAGE_SHADOW_CTRL_IRQ_ACK_BIT);
+}
+
+void mage_perf_reset(void){
+  volatile uint32_t *cnt = (volatile uint32_t *)(MAGE_EXEC_CYCLE_CNT_START_ADDR);
+  *cnt = 0U;
+  asm volatile("fence rw, rw" ::: "memory");
+}
+
+uint32_t mage_perf_get_exec_cycles(void){
+  volatile uint32_t *cnt = (volatile uint32_t *)(MAGE_EXEC_CYCLE_CNT_START_ADDR);
+  return *cnt;
+}
+
 
 /**
  * @brief Sets the Iteration Interval (II).

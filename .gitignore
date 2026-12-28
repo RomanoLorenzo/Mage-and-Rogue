@@ -22,7 +22,6 @@ verilator_build.log
 /hw/mage/configuration/mage_reg_top.sv
 /hw/mage/configuration/mage_reg_pkg.sv
 /hw/mage/mage_addr_map_ch.sv
-/hw/mage/mage_addr_map_ch.sv
 /hw/mage_top.sv
 /hw/mage_wrapper.sv
 /hw/mage/configuration/mage_regs.hjson

@@ -142,8 +142,11 @@ flist:
 	bender --local script verilator > Flist.mage && \
 	rm -f Bender.lock
 
+MAGE_PERF_CNT ?= 1
+PERF_CNT_DEF := $(if $(filter 1,$(MAGE_PERF_CNT)),+define+MAGE_PERF_CNT,)
+
 vericheck-lite: flist
-	verilator --lint-only -Wno-fatal --error-limit 0 waivers.vlt -f Flist.mage --top-module mage_axi_wrapper 2>&1 | tee verilator_lint.log
+	verilator --lint-only -Wno-fatal --error-limit 0 $(PERF_CNT_DEF) waivers.vlt -f Flist.mage --top-module mage_axi_wrapper 2>&1 | tee verilator_lint.log
 	@if grep -qi "%Error" verilator_lint.log; then \
 		grep -niT --color=always "%Error" verilator_lint.log; \
 		echo "\n[FATAL] Erros found:" \
@@ -161,6 +164,7 @@ vericheck: flist
 	verilator --cc --exe --build -j $$(nproc) \
 		--Mdir $(VERILATOR_BUILD_DIR) \
 		-Wno-fatal -Wno-UNOPTFLAT --error-limit 0 \
+		$(PERF_CNT_DEF) \
 		waivers.vlt -f Flist.mage $(TB_MAGE_AXI_SV) --top-module tb_mage_axi64_top \
 		$(TB_MAGE_AXI) 2>&1 | tee verilator_build.log
 	@echo "\n[INFO] Running compiled Verilator simulation executable..."

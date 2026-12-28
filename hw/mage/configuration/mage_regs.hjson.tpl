@@ -6,19 +6,63 @@
   <%import math as m%>
   registers: [
 %if dae_cgra == 1:
-    { name:     "STATUS",
-      desc:     "MAGE-CGRA status",
+    { name:     "SHADOW_CTRL",
+      desc:     "MAGE-CGRA zero-copy ping-pong shadow CSR control and global status",
       swaccess: "rw",
-      hwaccess: "hrw",
+      hwaccess: "none",
       resval:   0,
       fields: [
-        { bits: "0", 
-          name: "START",
-          desc: "Start for computation" 
+        { bits: "0",
+          name: "SHADOW_EN",
+          swaccess: "rw",
+          desc: "0: legacy Bank 0 only; 1: ping-pong shadow mode (writes target ~ACTIVE_BANK)"
         },
-        { bits: "1", 
+        { bits: "1",
+          name: "READ_ACTIVE_BANK",
+          swaccess: "rw",
+          desc: "In shadow mode: 0 reads inactive bank (~ACTIVE_BANK), 1 reads ACTIVE_BANK"
+        },
+        { bits: "2",
+          name: "ACTIVE_BANK",
+          swaccess: "ro",
+          desc: "Currently active CSR bank ID (0 or 1) driving Mage datapath"
+        },
+        { bits: "3",
+          name: "BUSY",
+          swaccess: "ro",
+          desc: "1 while Mage FSM is in EXEC state"
+        },
+        { bits: "4",
           name: "DONE",
-          desc: "It signals that the computation is finished" 
+          swaccess: "ro",
+          desc: "1 when execution finished and Mage is idle"
+        },
+        { bits: "5",
+          name: "NEXT_PENDING",
+          swaccess: "ro",
+          desc: "1 when a START trigger is queued in the inactive shadow bank"
+        },
+        { bits: "6",
+          name: "IRQ_ACK",
+          swaccess: "wo",
+          desc: "Write 1 to acknowledge/pop one pending shadow stage-completion IRQ (does not modify bits [1:0])"
+        },
+        { bits: "8:7",
+          name: "IRQ_PENDING_CNT",
+          swaccess: "ro",
+          desc: "Number of unacknowledged stage completions (0..3) holding mage_intr_o high in shadow mode"
+        },
+      ]
+    },
+    { name:     "EXEC_CYCLE_CNT",
+      desc:     "Hardware performance counter: exact cycles spent in EXEC state (write any value to clear; reads 0 when MAGE_PERF_CNT is undefined)",
+      swaccess: "rw",
+      hwaccess: "none",
+      resval:   0,
+      fields: [
+        { bits: "31:0",
+          name: "CYCLES",
+          desc: "Cumulative clock cycles spent in pea_pkg::EXEC state"
         },
       ]
     },
@@ -357,5 +401,25 @@
         ],
         }
     },
+%if dae_cgra == 1:
+    { name:     "STATUS",
+      desc:     "MAGE-CGRA execution trigger and status (placed last for single-burst DMA programming)",
+      swaccess: "rw",
+      hwaccess: "none",
+      resval:   0,
+      fields: [
+        { bits: "0",
+          name: "START",
+          swaccess: "rw",
+          desc: "Write 1 to start computation (or arm shadow bank when SHADOW_EN=1)"
+        },
+        { bits: "1",
+          name: "DONE",
+          swaccess: "ro",
+          desc: "1 when computation has finished and Mage is idle"
+        },
+      ]
+    },
+%endif
   ]
 }
